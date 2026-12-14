@@ -6,12 +6,19 @@ For example, when you want to use a speech recognition model on another PC, copy
 
 ## Try the current implementation
 
-The Rust library validates package and variant IDs through `decarabia::manifest::{PackageId, VariantId}`. The `deca` CLI currently supports only `--help` and `--version`. With a Rust toolchain supporting edition 2024, run:
+The Rust library can check individual manifest fields and file contents.
+
+- `decarabia::manifest` validates package and variant IDs, stable package versions and individual relative file names.
+- `decarabia::integrity::Sha256Digest` checks a byte stream against a pinned SHA-256 and a positive file size.
+- `decarabia::store::root` locates the per-user store without creating it.
+
+The `deca` CLI currently supports only `--help` and `--version`. To build it and run the library and CLI tests, use a Rust toolchain supporting edition 2024.
 
 ```sh
 cargo build --locked
 cargo test --locked
 cargo run --locked --bin deca -- --help
+cargo run --locked --bin deca -- --version
 ```
 
 ## Intended usage
