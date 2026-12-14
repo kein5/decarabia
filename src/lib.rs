@@ -1,5 +1,6 @@
 //! Shared model package logic for deca and embedded applications.
 
+pub mod capacity;
 pub mod integrity;
 pub mod manifest;
 pub mod store;
