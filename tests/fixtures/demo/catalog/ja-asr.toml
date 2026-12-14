@@ -1,0 +1,54 @@
+schema_version = 1
+
+[package]
+id = "demo/ja-asr"
+version = "1.2.0"
+tasks = ["asr"]
+languages = ["ja"]
+
+[license]
+expression = "LicenseRef-Demo-ASR"
+url = "https://example.org/asr/terms-v2.txt"
+text_sha256 = "34d65b559555dbada9401f1fef467f38472a6eb37aa68057583cdfc3bd58cc66"
+requires_acceptance = true
+redistribution = "denied"
+
+[[variants]]
+id = "onnx-cpu"
+format = "onnx"
+precision = "fp32"
+
+[variants.requirements]
+os = ["linux", "windows"]
+arch = ["x86_64"]
+runtime = "onnxruntime"
+runtime_version = ">=1.18.0, <2.0.0"
+estimated_ram_mib = 512
+
+[[variants.artifacts]]
+role = "weights"
+path = "asr/model.onnx"
+size = 22
+sha256 = "27d147451e659f0d9716abd7f82a60f0ee628d4f383ec55912581ae96856552b"
+[variants.artifacts.source]
+kind = "huggingface"
+repo = "demo/ja-asr"
+revision = "0123456789abcdef0123456789abcdef01234567"
+file = "cpu/model.onnx"
+
+[[variants.artifacts]]
+role = "config"
+path = "asr/config.json"
+size = 22
+sha256 = "3e98d51744a8f6332d636e5a8ed5cb389f7435847ebb8d6815d23c5cd903a597"
+[variants.artifacts.source]
+kind = "huggingface"
+repo = "demo/ja-asr"
+revision = "0123456789abcdef0123456789abcdef01234567"
+file = "cpu/config.json"
+
+[[variants.dependencies]]
+role = "frontend"
+id = "demo/logmel"
+version = "^1.0"
+variant = "onnx-cpu"
