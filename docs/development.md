@@ -26,7 +26,17 @@
 - `fix(manifest): 空の ID を拒否する`
 - `feat(cli)!: 出力形式を変更する`
 
-PR の `commit-conventions` はベース側にない全コミットの件名を検査する。ローカルではリポジトリ直下で `git fetch origin` の後、`bash scripts/check-commit-conventions.sh origin/main HEAD` を実行する。別のブランチを対象にする場合は `origin/main` をそのベースに置き換える。
+PR の `commit-conventions` は [Cocogitto 7.0.0](https://github.com/cocogitto/cocogitto/releases/tag/7.0.0) でベース側にないコミットを検査する。上記の11種類はこの版の既定値で、[cog.toml](../cog.toml) でマージコミットを除外する。
+
+公式配布物の `cog` を PATH に置き、リポジトリ直下で次を実行する。`cog --version` の出力は `cog 7.0.0`。別のブランチへの PR では `origin/main` を対象ブランチに置き換える。
+
+```sh
+cog --version
+git fetch origin
+cog check origin/main..HEAD
+```
+
+コミット時にも検査する場合は、リポジトリ直下で `cog install-hook commit-msg` を一度実行する。以降は Git の `commit-msg` フックが `cog verify --file "$1"` を実行し、規約に合わないメッセージを拒否する。既存のフックがある場合は上書きせず、そのフックに検査を組み込む。
 
 ## 5. 受け入れ条件を検証する
 

@@ -21,6 +21,14 @@ jobs:
           echo "::add-mask::$auth"
           git -c "http.extraHeader=Authorization: Basic $auth" fetch --no-tags \
             "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE" "$HEAD"
-          git restore --source="$HEAD" -- scripts/check-commit-conventions.sh
-      - name: Check non-merge commit subjects
-        run: bash scripts/check-commit-conventions.sh "$BASE" "$HEAD"
+          git checkout --detach "$HEAD"
+      - name: Install Cocogitto 7.0.0
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o cog.tar.gz \
+            https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-x86_64-unknown-linux-musl.tar.gz
+          echo 'e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  cog.tar.gz' | sha256sum -c -
+          tar -xzf cog.tar.gz x86_64-unknown-linux-musl/cog
+          echo "$RUNNER_TEMP/x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - name: Check PR commits
+        run: cog check "$BASE..$HEAD"
