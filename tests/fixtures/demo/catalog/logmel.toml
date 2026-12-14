@@ -1,0 +1,34 @@
+schema_version = 1
+
+[package]
+id = "demo/logmel"
+version = "1.0.3"
+tasks = ["feature-extraction"]
+
+[license]
+expression = "LicenseRef-Demo-Frontend"
+url = "https://example.org/logmel/LICENSE"
+text_sha256 = "aa4d0f1914bdd9ebe83f8c53040ff64f672aea5bda27d63081a5d1e12aebcb87"
+requires_acceptance = false
+redistribution = "unknown"
+
+[[variants]]
+id = "onnx-cpu"
+format = "onnx"
+precision = "fp32"
+
+[variants.requirements]
+os = ["linux", "windows"]
+arch = ["x86_64"]
+runtime = "onnxruntime"
+runtime_version = ">=1.18.0, <2.0.0"
+estimated_ram_mib = 32
+
+[[variants.artifacts]]
+role = "weights"
+path = "frontend.onnx"
+size = 27
+sha256 = "eae16e690c1e6cb7f42aa107e4ec8d77f6962765c4c29b5f2a3935aecd98dd50"
+[variants.artifacts.source]
+kind = "https"
+url = "https://example.org/logmel/1.0.3/frontend.onnx"
