@@ -18,6 +18,16 @@
 
 一つの挙動とそのテストを一緒にレビューできる単位に切る。先行 PR に依存する場合は、依存先とレビュー順を本文に書き、今回の差分を区別する。採用案と理由、見送った案、未決事項、検証結果を本文に残す。`unslop` で説明を推敲するときも判断の根拠は残す。
 
+### コミットの件名
+
+マージコミットを除き、件名は Conventional Commits の `type(scope): 説明` に合わせる。type は `feat`、`fix`、`docs`、`test`、`refactor`、`perf`、`build`、`ci`、`chore`、`style`、`revert` のいずれか。scope は省略できる。破壊的変更ではコロンの直前に `!` を付ける。コロンの後に半角スペースを置き、空白だけの説明は使わない。
+
+- `docs: 開発手順を更新する`
+- `fix(manifest): 空の ID を拒否する`
+- `feat(cli)!: 出力形式を変更する`
+
+PR の `commit-conventions` はベース側にない全コミットの件名を検査する。ローカルではリポジトリ直下で `git fetch origin` の後、`bash scripts/check-commit-conventions.sh origin/main HEAD` を実行する。別のブランチを対象にする場合は `origin/main` をそのベースに置き換える。
+
 ## 5. 受け入れ条件を検証する
 
 `create-verification-skill` の考え方に沿って、各条件を「前提・入力 → 操作 → 観測できる結果」で書く。例えば設計書 §1.2 の ID 規則は、[識別子テスト](../tests/identifiers.rs)を使って次のように確認できる。

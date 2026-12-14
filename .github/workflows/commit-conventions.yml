@@ -1,0 +1,26 @@
+name: Commit conventions
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  commit-conventions:
+    runs-on: ubuntu-latest
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Fetch both commit histories
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraHeader=Authorization: Basic $auth" fetch --no-tags \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$BASE" "$HEAD"
+          git restore --source="$HEAD" -- scripts/check-commit-conventions.sh
+      - name: Check non-merge commit subjects
+        run: bash scripts/check-commit-conventions.sh "$BASE" "$HEAD"
