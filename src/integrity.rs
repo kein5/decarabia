@@ -46,6 +46,12 @@ impl fmt::Display for Sha256Digest {
 }
 
 impl Sha256Digest {
+    /// Hash the exact bytes of a manifest, lock file, or license text.
+    /// Compare against the pin before decoding or normalizing the content.
+    pub fn from_bytes(bytes: &[u8]) -> Self {
+        Self(format!("{:x}", Sha256::digest(bytes)))
+    }
+
     /// Read a complete artifact from its beginning. Return false for a size
     /// or hash mismatch and propagate read errors separately. Consume at most
     /// one byte beyond the declared length.

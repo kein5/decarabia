@@ -67,3 +67,18 @@ fn read_error_after_matching_prefix_is_not_eof() {
         io::ErrorKind::BrokenPipe
     );
 }
+
+#[test]
+fn license_digest_preserves_line_endings_whitespace_and_encoding() {
+    let pin = "2da4c41ab9e5822edc730c75efd88a69bffce9994fd90cfd8252b96f29fb7d7c"
+        .parse::<Sha256Digest>()
+        .unwrap();
+    assert_eq!(Sha256Digest::from_bytes(b"terms\n"), pin);
+    for changed in ["terms", "terms\r\n", "terms \n", "\u{feff}terms\n"] {
+        assert_ne!(Sha256Digest::from_bytes(changed.as_bytes()), pin);
+    }
+    assert_ne!(
+        Sha256Digest::from_bytes("é".as_bytes()),
+        Sha256Digest::from_bytes("e\u{301}".as_bytes())
+    );
+}
