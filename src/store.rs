@@ -1,11 +1,29 @@
 //! Locate the per-user store without creating or opening it.
 
-use std::{env, ffi::OsString, io, path::PathBuf};
+use crate::integrity::Sha256Digest;
+use std::{
+    env,
+    ffi::OsString,
+    io,
+    path::{Path, PathBuf},
+};
 
 /// Resolve the configured store root. An explicit override must be absolute.
 /// The caller must still check filesystem locality and permissions before use.
 pub fn root() -> io::Result<PathBuf> {
     resolve(|name| env::var_os(name))
+}
+
+/// Compute the CAS destination without accessing the filesystem.
+/// A path alone does not establish that its contents have been verified.
+pub fn blob_path(root: &Path, digest: &Sha256Digest) -> PathBuf {
+    let hex = digest.to_string();
+    root.join("blobs").join("sha256").join(&hex[..2]).join(hex)
+}
+
+/// Compute the separate destination for verified license text.
+pub fn terms_path(root: &Path, digest: &Sha256Digest) -> PathBuf {
+    root.join("terms").join("sha256").join(digest.to_string())
 }
 
 fn absolute(value: OsString, name: &str) -> io::Result<PathBuf> {
