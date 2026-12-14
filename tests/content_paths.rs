@@ -1,0 +1,22 @@
+use decarabia::{
+    integrity::Sha256Digest,
+    store::{blob_path, terms_path},
+};
+use std::path::Path;
+
+#[test]
+fn content_paths_keep_full_digest_and_separate_terms_from_blobs() {
+    let root = Path::new("custom/store");
+    let hex = format!("0a{}", "b".repeat(62));
+    let digest = hex.parse::<Sha256Digest>().unwrap();
+    assert_eq!(
+        blob_path(root, &digest),
+        root.join("blobs/sha256/0a").join(&hex)
+    );
+    assert_eq!(
+        terms_path(root, &digest),
+        root.join("terms/sha256").join(&hex)
+    );
+    let other = format!("0a{}", "c".repeat(62)).parse().unwrap();
+    assert_ne!(blob_path(root, &digest), blob_path(root, &other));
+}
