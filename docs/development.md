@@ -18,6 +18,26 @@
 
 一つの挙動とそのテストを一緒にレビューできる単位に切る。先行 PR に依存する場合は、依存先とレビュー順を本文に書き、今回の差分を区別する。採用案と理由、見送った案、未決事項、検証結果を本文に残す。`unslop` で説明を推敲するときも判断の根拠は残す。
 
+### コミットの件名
+
+マージコミットを除き、件名は Conventional Commits の `type(scope): 説明` に合わせる。type は `feat`、`fix`、`docs`、`test`、`refactor`、`perf`、`build`、`ci`、`chore`、`style`、`revert` のいずれか。scope は省略できる。破壊的変更ではコロンの直前に `!` を付ける。コロンの後に半角スペースを置き、空白だけの説明は使わない。
+
+- `docs: 開発手順を更新する`
+- `fix(manifest): 空の ID を拒否する`
+- `feat(cli)!: 出力形式を変更する`
+
+PR の `commit-conventions` は [Cocogitto 7.0.0](https://github.com/cocogitto/cocogitto/releases/tag/7.0.0) でベース側にないコミットを検査する。上記の11種類はこの版の既定値で、[cog.toml](../cog.toml) でマージコミットを除外する。
+
+公式配布物の `cog` を PATH に置き、リポジトリ直下で次を実行する。`cog --version` の出力は `cog 7.0.0`。別のブランチへの PR では `origin/main` を対象ブランチに置き換える。
+
+```sh
+cog --version
+git fetch origin
+cog check origin/main..HEAD
+```
+
+コミット時にも検査する場合は、リポジトリ直下で `cog install-hook commit-msg` を一度実行する。以降は Git の `commit-msg` フックが `cog verify --file "$1"` を実行し、規約に合わないメッセージを拒否する。既存のフックがある場合は上書きせず、そのフックに検査を組み込む。
+
 ## 5. 受け入れ条件を検証する
 
 `create-verification-skill` の考え方に沿って、各条件を「前提・入力 → 操作 → 観測できる結果」で書く。例えば設計書 §1.2 の ID 規則は、[識別子テスト](../tests/identifiers.rs)を使って次のように確認できる。

@@ -1,0 +1,9 @@
+ignore_merge_commits = true
+
+# Cocogitto 7.0.0 already provides the eleven types listed in docs/development.md.
+[commit_types]
+
+[git_hooks.commit-msg]
+script = '''#!/bin/sh
+exec cog verify --file "$1"
+'''
