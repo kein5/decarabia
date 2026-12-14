@@ -1,6 +1,6 @@
 use std::{env, process::ExitCode};
 
-const HELP: &str = "Usage: modelhub --help | --version
+const HELP: &str = "Usage: deca --help | --version
 
 Model management commands are not implemented yet.";
 
@@ -11,7 +11,7 @@ fn main() -> ExitCode {
         args.next(),
     ) {
         (Some("--help"), None) => println!("{HELP}"),
-        (Some("--version"), None) => println!("modelhub {}", env!("CARGO_PKG_VERSION")),
+        (Some("--version"), None) => println!("deca {}", env!("CARGO_PKG_VERSION")),
         _ => {
             eprintln!("{HELP}");
             return ExitCode::from(2);

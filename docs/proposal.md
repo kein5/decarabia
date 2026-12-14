@@ -4,7 +4,7 @@
 
 - ステータス: RFC / 初期草案 v0.1
 - 作成日: 2026-12-12
-- プロジェクト名・CLI名: Decarabia / `modelhub`（CLI 名は暫定）
+- プロジェクト名・CLI名: Decarabia / `deca`
 - ライセンス: MIT（ソフトウェア本体のみ。モデル・外部ライブラリの条件は別途適用）
 - 対象: Linux / Windows を優先、macOS は後続
 - 実装言語: Rust
@@ -72,14 +72,14 @@ ASTAROT の README では、ASR、TTS、RVC、翻訳などのモデル取得時�
 ### 5.1 CLI ユーザー
 
 ```bash
-modelhub search --task asr --language ja
-modelhub info community/example-asr
-modelhub install community/example-asr --variant gguf-q4
-modelhub list
-modelhub path community/example-asr --role weights
-modelhub verify community/example-asr
-modelhub update community/example-asr --dry-run
-modelhub gc --dry-run
+deca search --task asr --language ja
+deca info community/example-asr
+deca install community/example-asr --variant gguf-q4
+deca list
+deca path community/example-asr --role weights
+deca verify community/example-asr
+deca update community/example-asr --dry-run
+deca gc --dry-run
 ```
 
 パッケージ ID、バリアント、コマンドは仕様例であり、実在する公開カタログではない。
@@ -105,9 +105,9 @@ version = "^1.0"
 ```
 
 ```bash
-modelhub resolve --project decarabia.toml
-modelhub sync --project decarabia.toml --locked
-modelhub paths --project decarabia.toml --json
+deca resolve --project decarabia.toml
+deca sync --project decarabia.toml --locked
+deca paths --project decarabia.toml --json
 ```
 
 ### 5.3 複数PC・ホームラボ（後続）

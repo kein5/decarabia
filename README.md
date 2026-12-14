@@ -6,12 +6,12 @@ For example, when you want to use a speech recognition model on another PC, copy
 
 ## Try the current implementation
 
-The Rust library validates package and variant IDs through `decarabia::manifest::{PackageId, VariantId}`. The `modelhub` CLI currently supports only `--help` and `--version`. With a Rust toolchain supporting edition 2024, run:
+The Rust library validates package and variant IDs through `decarabia::manifest::{PackageId, VariantId}`. The `deca` CLI currently supports only `--help` and `--version`. With a Rust toolchain supporting edition 2024, run:
 
 ```sh
 cargo build --locked
 cargo test --locked
-cargo run --locked --bin modelhub -- --help
+cargo run --locked --bin deca -- --help
 ```
 
 ## Intended usage
@@ -21,7 +21,7 @@ cargo run --locked --bin modelhub -- --help
 3. **Reuse** — When another app belonging to the same user needs the same files, reuse the verified stored data. Note that making a copy for an app may require additional space.
 4. **Maintain** — Check for missing or corrupted files and repair only what is needed. Removing a model from one app leaves the data used by other apps in place.
 
-We are building a standalone CLI (`modelhub`) and a Rust library for Linux and Windows. The first integration target is ASTAROT. Other apps can use it too, and inference is handled by each app's own engine.
+We are building a standalone CLI (`deca`) and a Rust library for Linux and Windows. The first integration target is ASTAROT. Other apps can use it too, and inference is handled by each app's own engine.
 
 The [initial proposal](docs/proposal.md) describes the intended scope, and the [v0.1 design](docs/design.md) covers concrete examples, behavior when failures occur, and design decisions.
 

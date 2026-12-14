@@ -195,7 +195,7 @@ SQLite で世代ごとのファイル一覧と、所有者・種別・対象を�
 
 ## 5. CLI と Rust ライブラリ
 
-CLI は `modelhub <command>` とし、引数、表示、確認入力、終了コードを担当する。Rust ライブラリが検証、解決、計画、同意照合、転送、保存、参照、診断を一元管理する。CLI と組み込みアプリは同じ計画 ID に対して同じ操作を呼ぶ。
+CLI は `deca <command>` とし、引数、表示、確認入力、終了コードを担当する。Rust ライブラリが検証、解決、計画、同意照合、転送、保存、参照、診断を一元管理する。CLI と組み込みアプリは同じ計画 ID に対して同じ操作を呼ぶ。
 
 | コマンド案 | ライブラリの処理と結果 |
 |---|---|
@@ -210,13 +210,13 @@ CLI は `modelhub <command>` とし、引数、表示、確認入力、終了コ
 `--project` 省略時の単発操作は CLI 専用の登録領域を使う。`--json` は結果・エラーコードを stdout、進捗を stderr に分離する。成功は終了値0、入力・解決失敗は2、確認待ちは3、転送・容量不足は4、検証失敗は5。`--non-interactive` は入力を待たない。`--offline` は本文を含め通信ゼロ、`--dry-run` はローカル資料だけで差分を表示し、状態を変更しない。
 
 ```bash
-modelhub catalog add ./demo-catalog
-modelhub install demo/ja-asr --variant onnx-cpu --dry-run
-modelhub install demo/ja-asr --variant onnx-cpu
-modelhub path demo/ja-asr --role weights
-modelhub verify demo/ja-asr --offline
-modelhub remove demo/ja-asr
-modelhub gc --dry-run
+deca catalog add ./demo-catalog
+deca install demo/ja-asr --variant onnx-cpu --dry-run
+deca install demo/ja-asr --variant onnx-cpu
+deca path demo/ja-asr --role weights
+deca verify demo/ja-asr --offline
+deca remove demo/ja-asr
+deca gc --dry-run
 ```
 
 CLI が出すパスは照会時点の情報。長時間使うアプリは Rust 側で世代と lease を一緒に取得する。最初の統合先 ASTAROT では、UI が計画を表示し、受理したジョブの進捗・取消・完了を扱う。取得完了と設定適用は別操作とする。新世代を永続参照で固定してから、アプリが対象設定の変更と稼働状態を再確認して保存し、成功後に旧固定を外す。保留時は旧設定を維持する。途中停止で両方残れば次回に保存済み設定と照合する。アプリ固有の処理はライブラリに持ち込まない。
@@ -255,3 +255,5 @@ TOML はインストール計画の入力に限定する。独自の配布アー
 | ビュー | CoW 優先、コピーへ切り替え。書き込みを隔離できるが容量が増え得る | コピー限定。OS 差を減らせるが常に全量分の容量が要る |
 | カタログ | 明示的に信頼したローカル版。再現しやすいが配布と更新が手動 | 署名付きリモート版。更新を届けやすいが鍵・失効・巻き戻し対策が必要 |
 | 最初の連携試験 | ASTAROT の小さな補助モデル。障害時の影響は小さいが依存共有を試せない | 複数依存のモデル。共有効果を測れるが設定移行と障害の切り分けが難しい |
+
+2026-12-15 決定変更：CLI 名を `modelhub` から `deca` に変更した。旧名は一般的で他と衝突しやすく、新名は短く Decarabia とのつながりが分かりやすいため。

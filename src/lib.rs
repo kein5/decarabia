@@ -1,3 +1,3 @@
-//! Shared model package logic for modelhub and embedded applications.
+//! Shared model package logic for deca and embedded applications.
 
 pub mod manifest;
