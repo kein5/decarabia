@@ -1,18 +1,32 @@
-# Decarabia
+<p align="center">
+  <img src="docs/brand/icon-256.png" width="104" height="104" alt="">
+</p>
 
-Decarabia is a package manager for managing the AI models you use on your PC in one place. **Implementation has started. Model management commands are not available yet.**
+<h1 align="center">Decarabia</h1>
 
-For example, when you want to use a speech recognition model on another PC, copying only the weights can leave you missing dictionaries or with configuration files whose versions do not match. With Decarabia, you decide once on the combination of required files and auxiliary models, and record their sources, versions, sizes, and hashes. On another PC, you can use that record to verify that exactly the same content is in place.
+<p align="center">
+  A package manager for local AI models, in development for Linux and Windows
+</p>
 
-## Try the current implementation
+<p align="center">
+  <a href="#build-and-test">Build and test</a> ·
+  <a href="#rust-library">Rust library</a> ·
+  <a href="#planned-workflow">Planned workflow</a> ·
+  <a href="docs/proposal.md">Proposal</a> ·
+  <a href="docs/design.md">v0.1 design</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-The Rust library can check individual manifest fields and file contents.
+> [!IMPORTANT]
+> The standalone `deca` CLI supports only `--help` and `--version`. Model management commands are not available yet.
 
-- `decarabia::manifest` validates package and variant IDs, stable package versions and individual relative file names.
-- `decarabia::integrity::Sha256Digest` checks a byte stream against a pinned SHA-256 and a positive file size.
-- `decarabia::store::root` locates the per-user store without creating it.
+Copy a speech recognition model's weights to another PC and you may find that a dictionary is missing or a configuration file belongs to a different version.
 
-The `deca` CLI currently supports only `--help` and `--version`. To build it and run the library and CLI tests, use a Rust toolchain supporting edition 2024.
+The idea behind Decarabia is to describe a working setup once in a package manifest. It lists the required files and auxiliary models along with their sources, versions, sizes, and hashes. On the second PC, you can use that record to check that the contents match exactly.
+
+## Build and test
+
+Use a Rust toolchain that supports the 2024 edition. From the repository root, build the project and run the library and CLI tests.
 
 ```sh
 cargo build --locked
@@ -21,15 +35,27 @@ cargo run --locked --bin deca -- --help
 cargo run --locked --bin deca -- --version
 ```
 
-## Intended usage
+## Rust library
 
-1. **Choose** — Search for the model you want to use, and check its compatibility with your runtime environment, the download size, the free space required, and the terms of use, including those of dependent models.
-2. **Fetch** — Agree to the required terms, then fetch the model. If the connection drops, the download can resume from where it stopped, provided the source supports it.
-3. **Reuse** — When another app belonging to the same user needs the same files, reuse the verified stored data. Note that making a copy for an app may require additional space.
-4. **Maintain** — Check for missing or corrupted files and repair only what is needed. Removing a model from one app leaves the data used by other apps in place.
+| Module | What you can do today |
+| --- | --- |
+| [`decarabia::manifest`](src/manifest.rs) | Validate package and variant IDs, stable package versions, and individual relative file names. Look up files by role. |
+| [`decarabia::integrity`](src/integrity.rs) | Use `Sha256Digest` to check a byte stream against a pinned SHA-256 digest and a positive file size. |
+| [`decarabia::store`](src/store.rs) | Call `root()` to locate the per-user store without creating it. Compute paths for stored files and license text. |
+| [`decarabia::capacity`](src/capacity.rs) | Estimate the space needed for missing files, app copies, and a reserve. |
+| [`decarabia::resume`](src/resume.rs) | Decide whether to restart a download, resume from a checkpoint, or verify the file on disk. |
 
-We are building a standalone CLI (`deca`) and a Rust library for Linux and Windows. The first integration target is ASTAROT. Other apps can use it too, and inference is handled by each app's own engine.
+## Planned workflow
 
-The [initial proposal](docs/proposal.md) describes the intended scope, and the [v0.1 design](docs/design.md) covers concrete examples, behavior when failures occur, and design decisions.
+1. **Choose a model.** Search for a model that works with your runtime. Check the download size, required disk space, and terms of use for the model and its dependencies.
+2. **Fetch the files.** Accept the required terms and start the download. If the source supports resumable downloads, you can pick up where you left off after a dropped connection.
+3. **Reuse verified files.** Apps running under the same user account can share files in the store. An app that needs its own copy may require extra disk space.
+4. **Repair or remove a model.** Check for missing or corrupt files and repair only those files. Removing a model from one app leaves files used by other apps in place.
 
-The [MIT License](LICENSE) covers the Decarabia software itself. Models, related files, and external libraries are each subject to their own terms of use.
+ASTAROT is the first planned integration. Other apps can use the Rust library too. Each app runs inference with its own engine.
+
+The [initial proposal](docs/proposal.md) explains the scope of the project. The [v0.1 design](docs/design.md) includes examples, failure handling, and the reasons behind the design decisions.
+
+## License
+
+The [MIT License](LICENSE) covers Decarabia itself. Models, related files, and external libraries each have their own terms.
