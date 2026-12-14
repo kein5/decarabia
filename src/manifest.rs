@@ -71,3 +71,6 @@ impl fmt::Display for VariantId {
         f.write_str(&self.0)
     }
 }
+
+mod relative_file;
+pub use relative_file::{InvalidRelativeFile, RelativeFile};
