@@ -1,18 +1,18 @@
-# Decarabia（デカラビア）
+# Decarabia
 
-Decarabia は、PC で使う AI モデルをまとめて管理するためのパッケージマネージャーです。**現在は設計段階です。まだインストールできる CLI やライブラリはありません。**
+Decarabia is a package manager for managing the AI models you use on your PC in one place. **It is currently in the design phase. There is no installable CLI or library yet.**
 
-たとえば音声認識モデルを別の PC でも使いたいとき、重みだけをコピーすると、辞書が足りなかったり、設定ファイルの版が合わなかったりします。Decarabia では、必要なファイルと補助モデルの組み合わせを一度決め、配布元・版・サイズ・ハッシュを記録します。別の PC ではその記録を使い、同じ内容がそろったかを確認できます。
+For example, when you want to use a speech recognition model on another PC, copying only the weights can leave you missing dictionaries or with configuration files whose versions do not match. With Decarabia, you decide once on the combination of required files and auxiliary models, and record their sources, versions, sizes, and hashes. On another PC, you can use that record to verify that exactly the same content is in place.
 
-## 想定している使い方
+## Intended usage
 
-1. **選ぶ**　使いたいモデルを検索し、実行環境との相性、取得量、必要な空き容量、依存モデルを含む利用条件を確認します。
-2. **取得する**　必要な条件に同意してから取得します。通信が途切れた場合は、配布元が対応していれば途中から再開します。
-3. **使い回す**　同じユーザーの別アプリが同じファイルを必要とするときは、検証済みの保存データを再利用します。アプリ用のコピーには別途容量が必要な場合があります。
-4. **保守する**　ファイルの欠落や破損を調べ、必要な分だけ修復します。あるアプリからモデルを外しても、ほかのアプリが使っているデータは残します。
+1. **Choose** — Search for the model you want to use, and check its compatibility with your runtime environment, the download size, the free space required, and the terms of use, including those of dependent models.
+2. **Fetch** — Agree to the required terms, then fetch the model. If the connection drops, the download can resume from where it stopped, provided the source supports it.
+3. **Reuse** — When another app belonging to the same user needs the same files, reuse the verified stored data. Note that making a copy for an app may require additional space.
+4. **Maintain** — Check for missing or corrupted files and repair only what is needed. Removing a model from one app leaves the data used by other apps in place.
 
-まず Linux と Windows 向けに、単独で使える CLI（仮名 `modelhub`）と Rust ライブラリを設計しています。最初の連携先は ASTAROT です。ほかのアプリからも利用でき、推論は各アプリのエンジンが担当します。
+We are first designing a standalone CLI (working name `modelhub`) and a Rust library for Linux and Windows. The first integration target is ASTAROT. Other apps can use it too, and inference is handled by each app's own engine.
 
-[初期提案](docs/proposal.md)では目指す範囲を、[初版の設計](docs/design.md)では具体例、障害時の挙動、未決事項を説明しています。
+The [initial proposal](docs/proposal.md) describes the intended scope, and the [v0.1 design](docs/design.md) covers concrete examples, behavior when failures occur, and open questions.
 
-[MIT ライセンス](LICENSE)の対象は Decarabia のソフトウェア本体です。モデル、関連ファイル、外部ライブラリにはそれぞれの利用条件が適用されます。
+The [MIT License](LICENSE) covers the Decarabia software itself. Models, related files, and external libraries are each subject to their own terms of use.
