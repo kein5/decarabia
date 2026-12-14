@@ -72,5 +72,8 @@ impl fmt::Display for VariantId {
     }
 }
 
+mod roles;
+pub use roles::{ArtifactRoles, RoleError};
+
 mod relative_file;
 pub use relative_file::{InvalidRelativeFile, RelativeFile};
