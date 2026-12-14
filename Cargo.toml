@@ -1,0 +1,6 @@
+[package]
+name = "decarabia"
+version = "0.1.0-dev"
+edition = "2024"
+license = "MIT"
+description = "Manage local AI model packages"
