@@ -2,4 +2,5 @@
 
 pub mod integrity;
 pub mod manifest;
+pub mod resume;
 pub mod store;
