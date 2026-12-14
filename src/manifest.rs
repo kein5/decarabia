@@ -1,4 +1,7 @@
-//! Identifiers used in package manifests and dependency declarations.
+//! Identifiers and package versions used in manifests.
+
+mod version;
+pub use version::{InvalidVersion, PackageVersion};
 
 use std::{error::Error, fmt, str::FromStr};
 
