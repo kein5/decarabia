@@ -1,0 +1,69 @@
+use decarabia::integrity::{InvalidDigest, Sha256Digest};
+use std::{
+    io::{self, Read},
+    num::NonZeroU64,
+};
+
+const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+#[test]
+fn digest_requires_canonical_hex() {
+    assert_eq!(ABC.parse::<Sha256Digest>().unwrap().to_string(), ABC);
+    for bad in [
+        ABC.to_uppercase(),
+        ABC[1..].into(),
+        format!("0{ABC}"),
+        "g".repeat(64),
+        "é".repeat(32),
+        format!(" {}", &ABC[1..]),
+    ] {
+        assert_eq!(bad.parse::<Sha256Digest>(), Err(InvalidDigest));
+    }
+}
+
+#[test]
+fn verifies_raw_bytes_and_stops_at_first_excess_byte() {
+    let digest = ABC.parse::<Sha256Digest>().unwrap();
+    let size = NonZeroU64::new(3).unwrap();
+    let chunks = &b"a"[..];
+    assert!(
+        digest
+            .verify_artifact(chunks.chain(&b"bc"[..]), size)
+            .unwrap()
+    );
+    for input in ["", "ab", "abd", "abc\n"] {
+        assert!(!digest.verify_artifact(input.as_bytes(), size).unwrap());
+    }
+    assert!(
+        !digest
+            .verify_artifact(ABC.as_bytes(), NonZeroU64::MAX)
+            .unwrap()
+    );
+    assert!(
+        !digest
+            .verify_artifact(&b"abc"[..], NonZeroU64::new(4).unwrap())
+            .unwrap()
+    );
+    let mut long = io::repeat(0).take(100);
+    assert!(!digest.verify_artifact(&mut long, size).unwrap());
+    assert_eq!(long.limit(), 96);
+}
+
+#[test]
+fn read_error_after_matching_prefix_is_not_eof() {
+    struct Broken;
+    impl Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+    }
+    let input = (&b"abc"[..]).chain(Broken);
+    let digest = ABC.parse::<Sha256Digest>().unwrap();
+    assert_eq!(
+        digest
+            .verify_artifact(input, NonZeroU64::new(3).unwrap())
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::BrokenPipe
+    );
+}
