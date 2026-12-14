@@ -3,10 +3,10 @@ use std::process::Command;
 #[test]
 fn help_and_version_are_available() {
     for (flag, expected) in [
-        ("--help", "Usage: modelhub"),
-        ("--version", env!("CARGO_PKG_VERSION")),
+        ("--help", "Usage: deca"),
+        ("--version", concat!("deca ", env!("CARGO_PKG_VERSION"))),
     ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_modelhub"))
+        let output = Command::new(env!("CARGO_BIN_EXE_deca"))
             .arg(flag)
             .output()
             .unwrap();
@@ -19,7 +19,7 @@ fn help_and_version_are_available() {
 #[test]
 fn invalid_invocations_report_input_error() {
     for args in [&[][..], &["unknown"], &["--help", "extra"]] {
-        let output = Command::new(env!("CARGO_BIN_EXE_modelhub"))
+        let output = Command::new(env!("CARGO_BIN_EXE_deca"))
             .args(args)
             .output()
             .unwrap();
