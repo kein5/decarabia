@@ -1,4 +1,4 @@
-//! Conservative disk space for a new generation, in bytes.
+//! Storage and transfer estimates for a new generation, in bytes.
 
 use crate::integrity::Sha256Digest;
 use std::{
@@ -35,11 +35,24 @@ impl fmt::Display for EstimateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::ConflictingSizes => "one digest has conflicting file sizes",
-            Self::Overflow => "required disk space exceeds u64 bytes",
+            Self::Overflow => "byte estimate exceeds u64 bytes",
         })
     }
 }
 impl Error for EstimateError {}
+
+fn first_missing<'a>(
+    unique: &mut HashMap<&'a Sha256Digest, NonZeroU64>,
+    verified: &HashSet<Sha256Digest>,
+    digest: &'a Sha256Digest,
+    size: NonZeroU64,
+) -> Result<bool, EstimateError> {
+    match unique.insert(digest, size) {
+        Some(previous) if previous != size => Err(EstimateError::ConflictingSizes),
+        Some(_) => Ok(false),
+        None => Ok(!verified.contains(digest)),
+    }
+}
 
 /// Supply one entry per destination file and only fully verified CAS digests.
 pub fn estimate<'a>(
@@ -51,14 +64,10 @@ pub fn estimate<'a>(
     let mut missing_blobs = 0u64;
     for (digest, size) in files {
         let bytes = size.get();
-        match unique.insert(digest, bytes) {
-            Some(previous) if previous != bytes => return Err(EstimateError::ConflictingSizes),
-            None if !verified.contains(digest) => {
-                missing_blobs = missing_blobs
-                    .checked_add(bytes)
-                    .ok_or(EstimateError::Overflow)?;
-            }
-            _ => {}
+        if first_missing(&mut unique, verified, digest, size)? {
+            missing_blobs = missing_blobs
+                .checked_add(bytes)
+                .ok_or(EstimateError::Overflow)?;
         }
         view_copies = view_copies
             .checked_add(bytes)
@@ -73,4 +82,49 @@ pub fn estimate<'a>(
         view_copies,
         required,
     })
+}
+
+/// Durable progress for the selected download source, size and digest.
+#[derive(Clone, Copy, Debug)]
+pub struct Checkpoint<'a> {
+    pub committed: u64,
+    pub on_disk: u64,
+    pub etag: Option<&'a [u8]>,
+}
+
+/// Estimate remaining HTTP payload bytes for the planned remote files.
+/// Supply only checkpoints matching the selected source and pinned metadata.
+/// Assumes successful resume and local verification. Retries or a full fallback
+/// can increase traffic. Always use `estimate` for disk reservations.
+pub fn estimate_transfer<'a>(
+    files: impl IntoIterator<Item = (&'a Sha256Digest, NonZeroU64)>,
+    verified: &HashSet<Sha256Digest>,
+    checkpoints: &HashMap<Sha256Digest, Checkpoint<'_>>,
+) -> Result<u64, EstimateError> {
+    use crate::resume::{Recovery, recover};
+
+    let mut unique = HashMap::new();
+    let mut total = 0u64;
+    for (digest, size) in files {
+        if !first_missing(&mut unique, verified, digest, size)? {
+            continue;
+        }
+        let remaining = match checkpoints.get(digest) {
+            None => size.get(),
+            Some(checkpoint) => match recover(
+                size,
+                checkpoint.committed,
+                checkpoint.on_disk,
+                checkpoint.etag,
+            ) {
+                Recovery::Restart => size.get(),
+                Recovery::Resume { offset, .. } => size.get() - offset.get(),
+                Recovery::Verify => 0,
+            },
+        };
+        total = total
+            .checked_add(remaining)
+            .ok_or(EstimateError::Overflow)?;
+    }
+    Ok(total)
 }

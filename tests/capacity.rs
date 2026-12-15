@@ -1,8 +1,11 @@
 use decarabia::{
-    capacity::{EstimateError, RESERVE, estimate},
+    capacity::{Checkpoint, EstimateError, RESERVE, estimate, estimate_transfer},
     integrity::Sha256Digest,
 };
-use std::{collections::HashSet, num::NonZeroU64};
+use std::{
+    collections::{HashMap, HashSet},
+    num::NonZeroU64,
+};
 
 fn digest(digit: &str) -> Sha256Digest {
     digit.repeat(64).parse().unwrap()
@@ -63,4 +66,75 @@ fn inconsistent_metadata_and_overflow_cannot_underestimate_space() {
             );
         }
     }
+}
+
+#[test]
+fn transfer_counts_only_unique_remaining_bytes_without_reducing_reservations() {
+    let (a, b, c) = (digest("a"), digest("b"), digest("c"));
+    let files = [
+        (&a, size(100)),
+        (&a, size(100)),
+        (&b, size(30)),
+        (&c, size(10)),
+    ];
+    let verified = HashSet::from([b.clone()]);
+    let checkpoint = Checkpoint {
+        committed: 40,
+        on_disk: 55,
+        etag: Some(b"\"v1\""),
+    };
+    for (progress, expected) in [
+        (checkpoint, 70),
+        (
+            Checkpoint {
+                on_disk: 39,
+                ..checkpoint
+            },
+            110,
+        ),
+        (
+            Checkpoint {
+                etag: Some(b"W/\"v1\""),
+                ..checkpoint
+            },
+            110,
+        ),
+        (
+            Checkpoint {
+                committed: 100,
+                on_disk: 100,
+                etag: None,
+            },
+            10,
+        ),
+    ] {
+        let checkpoints = HashMap::from([(a.clone(), progress)]);
+        assert_eq!(
+            estimate_transfer(files, &verified, &checkpoints),
+            Ok(expected)
+        );
+    }
+    assert_eq!(estimate(files, &verified).unwrap().required, RESERVE + 350);
+}
+
+#[test]
+fn transfer_rejects_size_conflicts_even_for_cached_files_and_checks_overflow() {
+    let (a, b) = (digest("a"), digest("b"));
+    let checkpoints = HashMap::new();
+    assert_eq!(
+        estimate_transfer(
+            [(&a, size(1)), (&a, size(2))],
+            &HashSet::from([a.clone()]),
+            &checkpoints
+        ),
+        Err(EstimateError::ConflictingSizes)
+    );
+    assert_eq!(
+        estimate_transfer(
+            [(&a, NonZeroU64::MAX), (&b, size(1))],
+            &HashSet::new(),
+            &checkpoints
+        ),
+        Err(EstimateError::Overflow)
+    );
 }
