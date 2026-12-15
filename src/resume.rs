@@ -1,6 +1,10 @@
 //! Recover a private partial file and validate responses to range requests.
 
-use std::num::NonZeroU64;
+use std::{
+    fs::File,
+    io::{self, Seek, SeekFrom},
+    num::NonZeroU64,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Recovery<'a> {
@@ -40,6 +44,37 @@ pub fn recover(
         },
         _ => Recovery::Restart,
     }
+}
+
+/// Prepare an exclusively locked private partial file for the next operation.
+/// The caller must open it read/write without following links and supply a
+/// checkpoint for this exact source, size and digest. Restart discards all
+/// bytes. Verify rewinds for a full digest check. Resume seeks to the committed
+/// offset. Only append after validating the response.
+pub fn prepare_partial<'a>(
+    file: &mut File,
+    expected: NonZeroU64,
+    committed: u64,
+    etag: Option<&'a [u8]>,
+) -> io::Result<Recovery<'a>> {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a regular partial file",
+        ));
+    }
+    let action = recover(expected, committed, metadata.len(), etag);
+    let (keep, position) = match action {
+        Recovery::Restart => (0, 0),
+        Recovery::Resume { offset, .. } => (offset.get(), offset.get()),
+        Recovery::Verify => (expected.get(), 0),
+    };
+    if metadata.len() > keep {
+        file.set_len(keep)?;
+    }
+    file.seek(SeekFrom::Start(position))?;
+    Ok(action)
 }
 
 /// Parsed byte positions in a single Content-Range. The end is inclusive.
