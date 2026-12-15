@@ -28,6 +28,42 @@ pub fn terms_path(root: &Path, digest: &Sha256Digest) -> PathBuf {
     root.join("terms").join("sha256").join(digest.to_string())
 }
 
+/// Copy a local source into a fresh private staging file and verify it on disk.
+///
+/// The caller must open a separate, exclusive read/write file under the store
+/// without following links. Only `Ok(true)` permits publication. On mismatch
+/// or I/O error the caller retains the unpublished file for quarantine or cleanup.
+pub fn stage_import(
+    mut source: impl io::Read,
+    staging: &mut std::fs::File,
+    size: std::num::NonZeroU64,
+    digest: &Sha256Digest,
+) -> io::Result<bool> {
+    use std::io::{Read, Seek};
+
+    let metadata = staging.metadata()?;
+    if !metadata.is_file() || metadata.len() != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "import requires an empty regular staging file",
+        ));
+    }
+    staging.rewind()?;
+    if io::copy(&mut source.by_ref().take(size.get()), staging)? != size.get() {
+        return Ok(false);
+    }
+    // Probe for excess input without writing beyond the reserved space.
+    if io::copy(&mut source.take(1), &mut io::sink())? != 0 {
+        return Ok(false);
+    }
+    staging.rewind()?;
+    if !digest.verify_artifact(&mut *staging, size)? {
+        return Ok(false);
+    }
+    staging.sync_all()?;
+    Ok(true)
+}
+
 fn absolute(value: OsString, name: &str) -> io::Result<PathBuf> {
     let path = PathBuf::from(value);
     if path.is_absolute() {
