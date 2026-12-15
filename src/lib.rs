@@ -4,5 +4,6 @@ pub mod capacity;
 pub mod catalog;
 pub mod integrity;
 pub mod manifest;
+pub mod resolve;
 pub mod resume;
 pub mod store;
