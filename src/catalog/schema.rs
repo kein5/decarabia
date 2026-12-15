@@ -116,6 +116,8 @@ fn license(table: &Table) -> Result<(), PinError> {
 }
 
 fn variant(table: &Table) -> Result<(), PinError> {
+    use crate::manifest::{ArtifactRoles, RelativeFile, RoleError};
+
     check(
         table,
         "variants",
@@ -126,7 +128,33 @@ fn variant(table: &Table) -> Result<(), PinError> {
             ("artifacts", Objects(artifact)),
         ],
         &[("precision", Text), ("dependencies", Objects(dependency))],
-    )
+    )?;
+
+    // The shape check above guarantees the array and both string fields.
+    let mut files = Vec::new();
+    for item in table["artifacts"].as_array().expect("validated artifacts") {
+        let role = item["role"].as_str().expect("validated role");
+        let path = item["path"].as_str().expect("validated path");
+        let path = path
+            .parse::<RelativeFile>()
+            .map_err(|_| PinError::InvalidField {
+                section: "artifacts",
+                field: "path".into(),
+            })?;
+        files.push((role, path));
+    }
+    ArtifactRoles::new(files.iter().map(|(role, path)| (*role, path))).map_err(|error| {
+        PinError::InvalidField {
+            section: "artifacts",
+            field: if error == RoleError::DuplicatePath {
+                "path"
+            } else {
+                "role"
+            }
+            .into(),
+        }
+    })?;
+    Ok(())
 }
 
 fn requirements(table: &Table) -> Result<(), PinError> {
@@ -177,7 +205,15 @@ fn source(table: &Table) -> Result<(), PinError> {
             });
         }
     };
-    check(table, "source", fields, &[])
+    check(table, "source", fields, &[])?;
+    if let Some(file) = table.get("file").and_then(Value::as_str) {
+        file.parse::<crate::manifest::RelativeFile>()
+            .map_err(|_| PinError::InvalidField {
+                section: "source",
+                field: "file".into(),
+            })?;
+    }
+    Ok(())
 }
 
 fn dependency(table: &Table) -> Result<(), PinError> {
