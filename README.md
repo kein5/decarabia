@@ -46,6 +46,7 @@ cargo run --locked --bin deca -- --version
 | Module | What you can do today |
 | --- | --- |
 | [`decarabia::manifest`](src/manifest.rs) | Validate package and variant IDs, stable package versions, and individual relative file names. Look up files by role. |
+| [`decarabia::catalog`](src/catalog.rs) | Keep in-memory pins for manifest bytes and detect changes to the same package ID and version. |
 | [`decarabia::integrity`](src/integrity.rs) | Use `Sha256Digest` to check a byte stream against a pinned SHA-256 digest and a positive file size. |
 | [`decarabia::store`](src/store.rs) | Call `root()` to locate the per-user store without creating it. Compute paths for stored files and license text. |
 | [`decarabia::capacity`](src/capacity.rs) | Estimate the space needed for missing files, app copies, and a reserve. |
