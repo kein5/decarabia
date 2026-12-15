@@ -1,0 +1,65 @@
+use decarabia::catalog::{ManifestPins, PinError};
+
+const ASR: &str = include_str!("fixtures/demo/catalog/ja-asr.toml");
+
+fn rejects(input: &str, section: &'static str, field: &str) {
+    let mut pins = ManifestPins::default();
+    assert_eq!(
+        pins.pin(input.as_bytes()),
+        Err(PinError::InvalidField {
+            section,
+            field: field.into()
+        })
+    );
+    assert!(pins.pin(ASR.as_bytes()).is_ok());
+}
+
+#[test]
+fn artifact_size_must_be_a_positive_integer() {
+    for size in ["0", "-1", "1.0", "'1'"] {
+        rejects(
+            &ASR.replacen("size = 22", &format!("size = {size}"), 1),
+            "artifacts",
+            "size",
+        );
+    }
+    for size in ["1", "9223372036854775807"] {
+        let input = ASR.replace("size = 22", &format!("size = {size}"));
+        assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+    }
+}
+
+#[test]
+fn validates_every_artifact_and_license_digest_before_pinning() {
+    let (_, terms) = include_str!("fixtures/demo/catalog/logmel.toml")
+        .split_once("[license]")
+        .unwrap();
+    let (license, _) = terms.split_once("[[variants]]").unwrap();
+    let with_file_terms = ASR.replace(
+        "[[variants.dependencies]]",
+        &format!("[variants.artifacts.license]{license}[[variants.dependencies]]"),
+    );
+    assert!(
+        ManifestPins::default()
+            .pin(with_file_terms.as_bytes())
+            .is_ok()
+    );
+    for line in with_file_terms
+        .lines()
+        .filter(|line| line.starts_with("sha256 = ") || line.starts_with("text_sha256 = "))
+    {
+        let (field, _) = line.split_once(" = ").unwrap();
+        let section = if field == "sha256" {
+            "artifacts"
+        } else {
+            "license"
+        };
+        for bad in ["A".repeat(64), "f".repeat(63), "g".repeat(64)] {
+            rejects(
+                &with_file_terms.replacen(line, &format!("{field} = '{bad}'"), 1),
+                section,
+                field,
+            );
+        }
+    }
+}

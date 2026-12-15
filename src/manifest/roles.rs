@@ -1,9 +1,5 @@
 use super::RelativeFile;
-use std::{
-    collections::{HashMap, HashSet},
-    error::Error,
-    fmt,
-};
+use std::{collections::HashMap, error::Error, fmt};
 
 /// Borrowed index of one variant's artifact destinations.
 #[derive(Debug)]
@@ -21,7 +17,7 @@ impl fmt::Display for RoleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::MissingWeights => "a variant needs at least one weights artifact",
-            Self::DuplicatePath => "duplicate artifact destination",
+            Self::DuplicatePath => "conflicting artifact destinations",
             Self::MissingRole => "no artifact has the requested role",
             Self::MultiplePaths => "multiple artifacts have the requested role",
         })
@@ -31,18 +27,25 @@ impl fmt::Display for RoleError {
 impl Error for RoleError {}
 
 impl<'a> ArtifactRoles<'a> {
-    /// Index by role and reject exact duplicate destinations across roles.
-    /// Filesystem alias and parent conflicts require separate validation.
+    /// Reject canonical and case aliases and files used as directories across all roles.
     pub fn new(
         files: impl IntoIterator<Item = (&'a str, &'a RelativeFile)>,
     ) -> Result<Self, RoleError> {
         let mut roles = HashMap::<_, Vec<_>>::new();
-        let mut seen = HashSet::new();
+        let mut destinations = Vec::new();
         for (role, path) in files {
-            if !seen.insert(path) {
-                return Err(RoleError::DuplicatePath);
-            }
+            // A trailing slash makes a prefix match end on a component boundary.
+            let mut key = path.collision_key();
+            key.push('/');
+            destinations.push(key);
             roles.entry(role).or_default().push(path);
+        }
+        destinations.sort_unstable();
+        if destinations
+            .windows(2)
+            .any(|pair| pair[1].starts_with(&pair[0]))
+        {
+            return Err(RoleError::DuplicatePath);
         }
         if !roles.contains_key("weights") {
             return Err(RoleError::MissingWeights);

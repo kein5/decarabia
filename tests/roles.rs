@@ -36,3 +36,33 @@ fn weights_are_required_and_destinations_are_unique_across_roles() {
         );
     }
 }
+
+#[test]
+fn rejects_aliases_and_file_directory_conflicts_in_either_order() {
+    for (left, right) in [
+        ("asr", "asr/model.onnx"),
+        ("asr/data", "ASR/data/part/01"),
+        ("asr/Model.ONNX", "ASR/model.onnx"),
+        ("café", "cafe\u{301}"),
+        ("Straße", "STRASSE"),
+        ("É", "e\u{301}/part"),
+        ("ガ/model", "カ\u{3099}/model"),
+    ] {
+        let a = left.parse().unwrap();
+        let b = right.parse().unwrap();
+        for (first, second) in [(&a, &b), (&b, &a)] {
+            assert_eq!(
+                ArtifactRoles::new([("weights", first), ("config", second)]).unwrap_err(),
+                RoleError::DuplicatePath,
+                "{left} and {right}"
+            );
+        }
+    }
+}
+
+#[test]
+fn shared_directories_and_prefixes_preserve_original_names() {
+    let paths = ["asr-1", "asr/É", "asr/Éclair"].map(|s| s.parse::<RelativeFile>().unwrap());
+    let roles = ArtifactRoles::new(paths.iter().map(|p| ("weights", p))).unwrap();
+    assert_eq!(roles.paths("weights"), paths.each_ref());
+}
