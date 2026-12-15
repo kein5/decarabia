@@ -51,6 +51,7 @@ cargo run --locked --bin deca -- --version
 | [`decarabia::store`](src/store.rs) | Call `root()` to locate the per-user store without creating it. Compute paths for stored files and license text. |
 | [`decarabia::capacity`](src/capacity.rs) | Estimate the space needed for missing files, app copies, and a reserve. |
 | [`decarabia::resume`](src/resume.rs) | Decide whether to restart a download, resume from a checkpoint, or verify the file on disk. |
+| [`decarabia::terms`](src/terms.rs) | Find missing approvals for a plan by matching the user, release, variant, scope, and license terms. |
 
 ## Planned workflow
 
