@@ -1,4 +1,6 @@
-//! Locate the per-user store without creating or opening it.
+//! Per-user store layout and reference tracking.
+
+pub mod references;
 
 use crate::integrity::Sha256Digest;
 use std::{
