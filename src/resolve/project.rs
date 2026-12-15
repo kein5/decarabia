@@ -1,0 +1,98 @@
+//! Read project requests before dependency resolution.
+
+use crate::{
+    integrity::Sha256Digest,
+    manifest::{PackageId, VariantId},
+};
+use std::{error::Error, fmt};
+use toml::Value;
+
+#[derive(Debug, Eq, PartialEq)]
+pub struct Project {
+    pub id: String,
+    pub requirements: Vec<Requirement>,
+    pub request_sha256: Sha256Digest,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub struct Requirement {
+    pub id: PackageId,
+    /// Original nonblank expression. Validate its range syntax during resolution.
+    pub version: String,
+    pub variant: VariantId,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum ProjectError {
+    InvalidToml,
+    UnsupportedSchema,
+    InvalidProjectId,
+    InvalidRequirements,
+    InvalidField { index: usize, field: &'static str },
+}
+
+impl fmt::Display for ProjectError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidToml => f.write_str("expected a UTF-8 TOML project"),
+            Self::UnsupportedSchema => f.write_str("expected schema_version = 1"),
+            Self::InvalidProjectId => f.write_str("missing or invalid project.id"),
+            Self::InvalidRequirements => f.write_str("expected a requirements array"),
+            Self::InvalidField { index, field } => {
+                write!(f, "missing or invalid requirements[{index}].{field}")
+            }
+        }
+    }
+}
+
+impl Error for ProjectError {}
+
+fn nonblank(value: &Value) -> Option<&str> {
+    value.as_str().filter(|s| !s.trim().is_empty())
+}
+
+/// Preserve declaration order and repeated constraints. Hash the input bytes
+/// directly so even a comment change invalidates a previously locked request.
+pub fn parse(bytes: &[u8]) -> Result<Project, ProjectError> {
+    use ProjectError::*;
+    let table = str::from_utf8(bytes)
+        .map_err(|_| InvalidToml)?
+        .parse::<toml::Table>()
+        .map_err(|_| InvalidToml)?;
+    if table.get("schema_version").and_then(Value::as_integer) != Some(1) {
+        return Err(UnsupportedSchema);
+    }
+    let id = table
+        .get("project")
+        .and_then(|p| p.get("id"))
+        .and_then(nonblank)
+        .ok_or(InvalidProjectId)?;
+    let entries = table
+        .get("requirements")
+        .and_then(Value::as_array)
+        .ok_or(InvalidRequirements)?;
+    let mut requirements = Vec::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        let field = |name| {
+            entry
+                .get(name)
+                .and_then(nonblank)
+                .ok_or(InvalidField { index, field: name })
+        };
+        requirements.push(Requirement {
+            id: field("id")?
+                .parse()
+                .map_err(|_| InvalidField { index, field: "id" })?,
+            version: field("version")?.to_owned(),
+            variant: field("variant")?.parse().map_err(|_| InvalidField {
+                index,
+                field: "variant",
+            })?,
+        });
+    }
+    Ok(Project {
+        id: id.to_owned(),
+        requirements,
+        request_sha256: Sha256Digest::from_bytes(bytes),
+    })
+}

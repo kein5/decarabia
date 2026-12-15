@@ -7,6 +7,8 @@ use std::{
     fmt,
 };
 
+pub mod project;
+
 /// Selected packages and their outgoing edges, keyed by dependency role.
 /// Include leaves with an empty map so they are distinct from missing packages.
 pub type Dependencies = BTreeMap<PackageId, BTreeMap<String, PackageId>>;
