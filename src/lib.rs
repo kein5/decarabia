@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod integrity;
 pub mod manifest;
 pub mod platform;
+pub mod repair;
 pub mod resolve;
 pub mod resume;
 pub mod store;
