@@ -17,6 +17,7 @@ enum Kind {
     Texts,
     Object(Section),
     Objects(Section),
+    HubRevision,
 }
 
 use Kind::*;
@@ -50,6 +51,10 @@ fn check(
                     validate(item.as_table().ok_or_else(invalid)?)?;
                 }
             }
+            // Check the full commit ID syntax offline. The source adapter must
+            // still verify the requested commit when fetching the file.
+            (HubRevision, Value::String(id))
+                if id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {}
             _ => return Err(invalid()),
         }
     }
@@ -167,7 +172,7 @@ fn source(table: &Table) -> Result<(), PinError> {
         Some("huggingface") => &[
             ("kind", Text),
             ("repo", Text),
-            ("revision", Text),
+            ("revision", HubRevision),
             ("file", Text),
         ],
         _ => {
