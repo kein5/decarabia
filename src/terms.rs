@@ -4,7 +4,7 @@ use crate::{
     integrity::Sha256Digest,
     manifest::{PackageId, PackageVersion, RelativeFile, VariantId},
 };
-use std::collections::HashSet;
+use std::{collections::HashSet, error::Error, fmt};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Redistribution {
@@ -21,6 +21,44 @@ pub struct LicenseTerms {
     pub text_sha256: Sha256Digest,
     pub requires_acceptance: bool,
     pub redistribution: Redistribution,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TextError {
+    Missing,
+    DigestMismatch,
+    InvalidUtf8,
+}
+
+impl fmt::Display for TextError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Missing => "missing license text",
+            Self::DigestMismatch => "license text does not match its SHA-256",
+            Self::InvalidUtf8 => "license text is not valid UTF-8",
+        })
+    }
+}
+
+impl Error for TextError {}
+
+impl LicenseTerms {
+    /// Verify the original bytes before decoding a UTF-8 license for display.
+    /// The returned text is unchanged. Render it as untrusted plain text.
+    /// This check is independent of explicit acceptance and redistribution.
+    pub fn verified_utf8_text<'a>(&self, bytes: &'a [u8]) -> Result<&'a str, TextError> {
+        if bytes.is_empty() {
+            return Err(TextError::Missing);
+        }
+        if Sha256Digest::from_bytes(bytes) != self.text_sha256 {
+            return Err(TextError::DigestMismatch);
+        }
+        let text = str::from_utf8(bytes).map_err(|_| TextError::InvalidUtf8)?;
+        if text.trim().is_empty() {
+            return Err(TextError::Missing);
+        }
+        Ok(text)
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

@@ -1,6 +1,6 @@
 use decarabia::{
     integrity::Sha256Digest,
-    terms::{ConsentKey, LicenseTerms, Redistribution, Scope, missing_approvals},
+    terms::{ConsentKey, LicenseTerms, Redistribution, Scope, TextError, missing_approvals},
 };
 use std::collections::HashSet;
 
@@ -69,5 +69,35 @@ fn file_and_parent_approvals_remain_independent_of_optional_dependency_terms() {
     assert_eq!(
         missing_approvals(&plan, &HashSet::from([old])),
         [&plan[0], &plan[2]]
+    );
+}
+
+#[test]
+fn verifies_original_text_even_without_an_acceptance_prompt() {
+    let mut terms = asr().terms;
+    terms.requires_acceptance = false;
+    terms.redistribution = Redistribution::Unknown;
+    let original = "  条件\r\n";
+    terms.text_sha256 = Sha256Digest::from_bytes(original.as_bytes());
+    assert_eq!(terms.verified_utf8_text(original.as_bytes()), Ok(original));
+    for changed in ["  条件\n".as_bytes(), "条件\r\n".as_bytes(), &[0xff]] {
+        assert_eq!(
+            terms.verified_utf8_text(changed),
+            Err(TextError::DigestMismatch)
+        );
+    }
+}
+
+#[test]
+fn a_matching_digest_cannot_supply_missing_or_undecodable_text() {
+    let mut terms = asr().terms;
+    for bytes in [b"".as_slice(), b" \t\r\n"] {
+        terms.text_sha256 = Sha256Digest::from_bytes(bytes);
+        assert_eq!(terms.verified_utf8_text(bytes), Err(TextError::Missing));
+    }
+    terms.text_sha256 = Sha256Digest::from_bytes(&[0xff]);
+    assert_eq!(
+        terms.verified_utf8_text(&[0xff]),
+        Err(TextError::InvalidUtf8)
     );
 }
