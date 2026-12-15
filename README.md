@@ -1,8 +1,9 @@
-<p align="center">
-  <img src="docs/brand/icon-256.png" width="104" height="104" alt="">
-</p>
-
-<h1 align="center">Decarabia</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-horizontal-dark.png">
+    <img src="docs/brand/logo-horizontal-light.png" width="600" alt="Decarabia">
+  </picture>
+</h1>
 
 <p align="center">
   A package manager for local AI models, in development for Linux and Windows
@@ -15,6 +16,11 @@
   <a href="docs/proposal.md">Proposal</a> ·
   <a href="docs/design.md">v0.1 design</a> ·
   <a href="LICENSE">MIT license</a>
+</p>
+
+<p align="center">
+  <img src="https://github.com/kein5/decarabia/actions/workflows/rust.yml/badge.svg?branch=main" alt="Rust CI on main">
+  <img src="https://img.shields.io/badge/license-MIT-E3B341" alt="MIT license">
 </p>
 
 > [!IMPORTANT]
