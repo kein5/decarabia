@@ -1,4 +1,6 @@
+use caseless::Caseless;
 use std::{error::Error, fmt, str::FromStr};
+use unicode_normalization::UnicodeNormalization;
 
 /// A single artifact path or Hub file name, with its original spelling.
 /// This checks syntax only. Callers still need collision and filesystem checks.
@@ -56,9 +58,9 @@ impl FromStr for RelativeFile {
 }
 
 impl RelativeFile {
-    /// Compare ASCII case variants without changing the stored path.
+    /// Compare canonical equivalents and case variants without changing the stored path.
     pub(super) fn collision_key(&self) -> String {
-        self.0.to_ascii_lowercase()
+        self.0.chars().nfd().default_case_fold().nfd().collect()
     }
 }
 

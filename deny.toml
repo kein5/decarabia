@@ -8,6 +8,10 @@ targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
 include-dev = true
 allow = ["MIT", "Apache-2.0"]
 confidence-threshold = 0.93
+exceptions = [
+    # Normalization data used only for comparing manifest paths.
+    { crate = "unicode-normalization@0.1.26", allow = ["Unicode-3.0"] },
+]
 
 [bans]
 multiple-versions = "deny"
