@@ -110,3 +110,28 @@ impl Recovery<'_> {
 fn strong_etag(tag: &[u8]) -> bool {
     matches!(tag, [b'"', opaque @ .., b'"'] if opaque.iter().all(|b| matches!(b, 0x21 | 0x23..=0x7e | 0x80..=0xff)))
 }
+
+impl ContentRange {
+    /// Parse one Content-Range field value for a 206 response, without outer
+    /// HTTP whitespace. Unknown lengths and unsatisfied ranges cannot be
+    /// matched against a pinned file, so they return None for response_action.
+    pub fn parse(value: &str) -> Option<Self> {
+        fn position(s: &str) -> Option<u64> {
+            if !s.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            s.parse().ok()
+        }
+
+        let (unit, range) = value.split_once(' ')?;
+        if !unit.eq_ignore_ascii_case("bytes") {
+            return None;
+        }
+        let (bounds, total) = range.split_once('/')?;
+        let (start, end) = bounds.split_once('-')?;
+        let start = position(start)?;
+        let end = position(end)?;
+        let total = position(total)?;
+        (start <= end && end < total).then_some(Self { start, end, total })
+    }
+}

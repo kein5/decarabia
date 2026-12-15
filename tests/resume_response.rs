@@ -55,3 +55,63 @@ fn full_responses_replace_and_errors_never_append() {
         assert_eq!(other.response_action(size, 416, None, None, 0), Reject);
     }
 }
+
+#[test]
+fn parsed_ranges_feed_the_resume_decision() {
+    let size = NonZeroU64::new(100).unwrap();
+    let request = recover(size, 40, 40, Some(TAG));
+    for value in ["bytes 40-99/100", "BYTES 040-099/0100"] {
+        let range = ContentRange::parse(value);
+        assert_eq!(range, Some(RANGE));
+        assert_eq!(
+            request.response_action(size, 206, Some(TAG), range, 60),
+            Append
+        );
+    }
+    assert_eq!(
+        ContentRange::parse("bytes 0-0/1"),
+        Some(ContentRange {
+            start: 0,
+            end: 0,
+            total: 1
+        })
+    );
+    let wrong_total = ContentRange::parse("bytes 40-99/101");
+    assert!(wrong_total.is_some());
+    assert_eq!(
+        request.response_action(size, 206, Some(TAG), wrong_total, 60),
+        RetryFull
+    );
+}
+
+#[test]
+fn malformed_or_unbounded_ranges_cannot_authorize_an_append() {
+    let size = NonZeroU64::new(100).unwrap();
+    let request = recover(size, 40, 40, Some(TAG));
+    for value in [
+        "",
+        "items 40-99/100",
+        "bytes */100",
+        "bytes 40-99/*",
+        "bytes 40-39/100",
+        "bytes 40-100/100",
+        "bytes 0-0/0",
+        "bytes 40-99/18446744073709551616",
+        "bytes +40-99/100",
+        "bytes 40-+99/100",
+        "bytes 40-99/+100",
+        "bytes 40-99/",
+        "bytes -99/100",
+        "bytes 40-/100",
+        "bytes 40-99/100, bytes 40-99/100",
+        "bytes 40-99/100\r\n",
+        "bytes  40-99/100",
+    ] {
+        let range = ContentRange::parse(value);
+        assert_eq!(range, None, "{value:?}");
+        assert_eq!(
+            request.response_action(size, 206, Some(TAG), range, 60),
+            RetryFull
+        );
+    }
+}
