@@ -55,6 +55,13 @@ impl FromStr for RelativeFile {
     }
 }
 
+impl RelativeFile {
+    /// Compare ASCII case variants without changing the stored path.
+    pub(super) fn collision_key(&self) -> String {
+        self.0.to_ascii_lowercase()
+    }
+}
+
 impl fmt::Display for RelativeFile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
