@@ -155,3 +155,40 @@ fn requires_package_terms_and_complete_optional_file_terms() {
         );
     }
 }
+
+#[test]
+fn variant_ids_must_be_valid_and_unique_within_each_package() {
+    let logmel = include_str!("fixtures/demo/catalog/logmel.toml");
+    let (_, variant) = logmel.split_once("[[variants]]").unwrap();
+    let mut pins = ManifestPins::default();
+    for id in ["onnx-cpu", "GPU", "bad/id", ""] {
+        let second = variant.replace("onnx-cpu", id);
+        let input = format!("{logmel}\n[[variants]]{second}");
+        assert_eq!(
+            pins.pin(input.as_bytes()),
+            Err(PinError::InvalidField {
+                section: "variants",
+                field: "id".into()
+            }),
+            "{id:?}"
+        );
+    }
+    let second = variant.replace("onnx-cpu", "onnx-gpu");
+    let valid = format!("{logmel}\n[[variants]]{second}");
+    assert!(pins.pin(valid.as_bytes()).is_ok());
+    assert!(pins.pin(ASR.as_bytes()).is_ok());
+}
+
+#[test]
+fn dependency_variant_must_be_a_valid_reference() {
+    let invalid = ASR.replace("variant = \"onnx-cpu\"", "variant = 'bad/id'");
+    let mut pins = ManifestPins::default();
+    assert_eq!(
+        pins.pin(invalid.as_bytes()),
+        Err(PinError::InvalidField {
+            section: "dependencies",
+            field: "variant".into()
+        })
+    );
+    assert!(pins.pin(ASR.as_bytes()).is_ok());
+}
