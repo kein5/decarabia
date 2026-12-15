@@ -76,3 +76,49 @@ impl Sha256Digest {
         Ok(remaining == 0 && format!("{:x}", hash.finalize()) == self.0)
     }
 }
+
+/// Result for one local copy. Only a completed check can establish a mismatch.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CopyStatus {
+    Verified,
+    Missing,
+    Mismatch,
+    Unreadable(io::ErrorKind),
+}
+
+/// Independent results for the shared blob and one generation's view.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LocalCopies {
+    pub blob: CopyStatus,
+    pub view: CopyStatus,
+}
+
+impl Sha256Digest {
+    /// Check both copies against the manifest, even if one cannot be read.
+    /// Pass the results of opening each file for reading at offset zero.
+    /// The caller owns path safety, locking and any subsequent repair.
+    pub fn verify_local_copies(
+        &self,
+        size: NonZeroU64,
+        blob: io::Result<impl Read>,
+        view: io::Result<impl Read>,
+    ) -> LocalCopies {
+        LocalCopies {
+            blob: self.copy_status(size, blob),
+            view: self.copy_status(size, view),
+        }
+    }
+
+    fn copy_status(&self, size: NonZeroU64, opened: io::Result<impl Read>) -> CopyStatus {
+        let reader = match opened {
+            Ok(reader) => reader,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return CopyStatus::Missing,
+            Err(e) => return CopyStatus::Unreadable(e.kind()),
+        };
+        match self.verify_artifact(reader, size) {
+            Ok(true) => CopyStatus::Verified,
+            Ok(false) => CopyStatus::Mismatch,
+            Err(e) => CopyStatus::Unreadable(e.kind()),
+        }
+    }
+}
