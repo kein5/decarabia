@@ -1,6 +1,8 @@
 use decarabia::{
     integrity::Sha256Digest,
-    terms::{ConsentKey, LicenseTerms, Redistribution, Scope, TextError, missing_approvals},
+    terms::{
+        ConsentKey, LicenseTerms, Redistribution, Scope, TextError, diff_terms, missing_approvals,
+    },
 };
 use std::collections::HashSet;
 
@@ -100,4 +102,50 @@ fn a_matching_digest_cannot_supply_missing_or_undecodable_text() {
         terms.verified_utf8_text(&[0xff]),
         Err(TextError::InvalidUtf8)
     );
+}
+
+#[test]
+fn dropping_acceptance_still_requires_update_review() {
+    let previous = [asr()];
+    let mut candidate = previous.clone();
+    candidate[0].terms.requires_acceptance = false;
+    assert!(missing_approvals(&candidate, &HashSet::new()).is_empty());
+    let diff = diff_terms(&previous, &candidate);
+    assert!(!diff.is_empty());
+    assert_eq!(diff.removed, [&previous[0]]);
+    assert_eq!(diff.added, [&candidate[0]]);
+}
+
+#[test]
+fn update_diff_preserves_each_plan_order_and_ignores_repeated_references() {
+    let file = ConsentKey {
+        scope: Scope::File("asr/model.onnx".parse().unwrap()),
+        ..asr()
+    };
+    let mut dependency = asr();
+    dependency.package = "demo/logmel".parse().unwrap();
+    dependency.terms.requires_acceptance = false;
+    let previous = [asr(), file.clone(), dependency.clone(), file.clone()];
+    let mut candidate = [dependency.clone(), file, asr(), dependency];
+    assert!(diff_terms(&previous, &candidate).is_empty());
+
+    candidate[0].terms.redistribution = Redistribution::Unknown;
+    candidate[3] = candidate[0].clone();
+    candidate[1].scope = Scope::File("asr/config.json".parse().unwrap());
+    let diff = diff_terms(&previous, &candidate);
+    assert_eq!(diff.removed, [&previous[1], &previous[2]]);
+    assert_eq!(diff.added, [&candidate[0], &candidate[1]]);
+}
+
+#[test]
+fn additions_and_removals_do_not_need_a_matching_counterpart() {
+    let plan = [asr()];
+    let removed = diff_terms(&plan, &[]);
+    assert!(!removed.is_empty());
+    assert_eq!(removed.removed, [&plan[0]]);
+    assert!(removed.added.is_empty());
+    let added = diff_terms(&[], &plan);
+    assert!(!added.is_empty());
+    assert!(added.removed.is_empty());
+    assert_eq!(added.added, [&plan[0]]);
 }
