@@ -54,22 +54,69 @@ pub fn blob_counts<'a>(
         if !distinct.insert(root) {
             continue;
         }
-        let mut pending = vec![root.target];
-        let mut visited = HashSet::new();
         let mut files = HashSet::new();
-        while let Some(target) = pending.pop() {
-            if !visited.insert(target) {
-                continue;
-            }
-            let node = nodes
-                .get(target)
-                .ok_or_else(|| MissingNode(target.to_owned()))?;
-            files.extend(node.files.iter());
-            pending.extend(node.dependencies.iter().copied());
+        for target in reachable(nodes, vec![root.target])? {
+            files.extend(nodes[target].files.iter());
         }
         for digest in files {
             *counts.entry(digest).or_default() += 1;
         }
     }
     Ok(counts)
+}
+
+fn reachable<'a>(
+    nodes: &HashMap<&'a str, Node<'a>>,
+    mut pending: Vec<&'a str>,
+) -> Result<HashSet<&'a str>, MissingNode> {
+    let mut visited = HashSet::new();
+    while let Some(target) = pending.pop() {
+        if !visited.insert(target) {
+            continue;
+        }
+        let node = nodes
+            .get(target)
+            .ok_or_else(|| MissingNode(target.to_owned()))?;
+        pending.extend(node.dependencies.iter().copied());
+    }
+    Ok(visited)
+}
+
+/// Logical sizes of unreachable objects, independent of physical block sharing.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GcEstimate {
+    pub view_bytes: u128,
+    pub blob_bytes: u128,
+}
+
+/// Supply a consistent snapshot of all roots and known on-disk objects.
+/// View sizes are keyed by generation node, blob sizes by content digest.
+/// This dry run never authorizes deletion. Recheck reachability and locks
+/// under the store lock before acting on a new snapshot.
+pub fn estimate_gc(
+    nodes: &HashMap<&str, Node<'_>>,
+    roots: &[Root<'_>],
+    views: &HashMap<&str, u64>,
+    blobs: &HashMap<Sha256Digest, u64>,
+) -> Result<GcEstimate, MissingNode> {
+    let live = reachable(nodes, roots.iter().map(|root| root.target).collect())?;
+    let mut estimate = GcEstimate::default();
+    for (&id, &size) in views {
+        if !nodes.contains_key(id) {
+            return Err(MissingNode(id.to_owned()));
+        }
+        if !live.contains(id) {
+            estimate.view_bytes += u128::from(size);
+        }
+    }
+    let mut used = HashSet::new();
+    for target in live {
+        used.extend(nodes[target].files.iter());
+    }
+    for (digest, &size) in blobs {
+        if !used.contains(digest) {
+            estimate.blob_bytes += u128::from(size);
+        }
+    }
+    Ok(estimate)
 }
