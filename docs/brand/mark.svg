@@ -1,4 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <polygon points="60,26 89,43 89,77 60,94 31,77 31,43" fill="none" stroke="#E3B341" stroke-width="5" stroke-linejoin="round"/>
-  <circle cx="60" cy="60" r="7" fill="#E3B341"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="408 15 720 720">
+  <title>Decarabia — a yellow star peeking out of a purple treasure chest</title>
+  <defs>
+    <linearGradient id="lid" x2="0" y2="1">
+      <stop stop-color="#daaaff"/>
+      <stop offset=".45" stop-color="#c780ff"/>
+      <stop offset="1" stop-color="#8933cc"/>
+    </linearGradient>
+    <linearGradient id="inside" x2="0" y2="1">
+      <stop stop-color="#361065"/>
+      <stop offset="1" stop-color="#2b0956"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#290953" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Lid and recessed lining -->
+    <path fill="url(#lid)" stroke-width="21" d="M515 383C500 375 450 304 439 279C422 240 442 168 492 116C548 58 632 40 768 40S988 58 1044 116C1094 168 1114 240 1097 279C1086 304 1036 375 1021 383Z"/>
+    <path fill="#a145f5" stroke="none" d="M444 236C454 149 555 73 768 73S1082 149 1092 236Q1085 200 1025 201H511Q451 200 444 236Z"/>
+    <path fill="url(#inside)" stroke-width="20" d="M556 380C523 337 466 253 478 226C496 185 609 164 768 164S1040 185 1058 226C1070 253 1013 337 980 380Z"/>
+    <!-- Chest, rim and opening -->
+    <path fill="#a145f5" stroke-width="22" d="M434 465Q441 531 455 599C473 688 535 710 636 710H900C1001 710 1063 688 1081 599Q1095 531 1102 465Z"/>
+    <path fill="#d39aff" stroke-width="21" d="M768 361C633 361 549 371 514 382C468 396 429 424 433 463L435 476C444 526 605 545 768 545S1092 526 1101 476L1103 463C1107 424 1068 396 1022 382C987 371 903 361 768 361Z"/>
+    <path fill="#300b5b" stroke="none" d="M478 448C478 429 532 397 584 390L530 365L544 354H992L1006 365L952 390C1004 397 1058 429 1058 448C1058 482 887 490 768 490S478 482 478 448Z"/>
+    <!-- Star -->
+    <path fill="#ffd333" stroke="#320d60" stroke-width="19" d="M596 413C543 365 511 331 511 301C511 251 575 243 664 233C712 152 731 119 768 119S824 152 872 233C961 243 1025 251 1025 301C1025 331 993 365 940 413L932 476Q768 484 604 476Z"/>
+    <g stroke="none">
+      <ellipse cx="719" cy="330" rx="18.5" ry="34.5" fill="#2b0956"/>
+      <ellipse cx="819" cy="330" rx="18.5" ry="34.5" fill="#2b0956"/>
+      <ellipse cx="665" cy="374" rx="29" ry="19" fill="#ff6869"/>
+      <ellipse cx="871" cy="374" rx="29" ry="19" fill="#ff6869"/>
+    </g>
+    <!-- Paws wrap over the front edge -->
+    <g stroke="#300b5b" stroke-width="18" fill="#ffd333">
+      <path d="M682 478C682 440 649 407 613 408C579 408 548 434 548 470C548 523 632 534 647 472"/>
+      <path d="M854 478C854 440 887 407 923 408C957 408 988 434 988 470C988 523 904 534 889 472"/>
+    </g>
+    <!-- Lock -->
+    <path fill="#ffce2d" stroke-width="18" d="M728 605C694 570 720 517 768 517S842 570 808 605L813 636Q814 656 793 656H743Q722 656 723 636Z"/>
+    <circle cx="768" cy="570" r="20" fill="#290953" stroke="none"/>
+    <path d="M768 580V604" stroke-width="15"/>
+  </g>
 </svg>
