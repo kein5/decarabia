@@ -1,6 +1,6 @@
-//! Validate the required edges of selected package variants before locking.
+//! Select releases and validate required dependencies before locking.
 
-use crate::manifest::PackageId;
+use crate::manifest::{PackageId, PackageVersion};
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     error::Error,
@@ -78,4 +78,42 @@ pub fn validate_dependencies(
         }
     }
     Ok(())
+}
+
+/// One comparison in a normalized version requirement. Supply all comparisons
+/// from all known requests for the same package and selected variant.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Constraint {
+    Exact(PackageVersion),
+    Greater(PackageVersion),
+    AtLeast(PackageVersion),
+    Less(PackageVersion),
+    AtMost(PackageVersion),
+}
+
+impl Constraint {
+    pub fn matches(&self, version: &PackageVersion) -> bool {
+        match self {
+            Self::Exact(bound) => version == bound,
+            Self::Greater(bound) => version > bound,
+            Self::AtLeast(bound) => version >= bound,
+            Self::Less(bound) => version < bound,
+            Self::AtMost(bound) => version <= bound,
+        }
+    }
+}
+
+/// Select from the releases providing the requested variant. Once a version
+/// is selected, only that version may satisfy later requests. On failure the
+/// caller must report the conflicting request paths without backtracking.
+pub fn select_release<'a>(
+    available: &'a BTreeSet<PackageVersion>,
+    constraints: &[Constraint],
+    selected: Option<&PackageVersion>,
+) -> Option<&'a PackageVersion> {
+    let matches = |version: &PackageVersion| constraints.iter().all(|c| c.matches(version));
+    match selected {
+        Some(version) => available.get(version).filter(|v| matches(v)),
+        None => available.iter().rev().find(|v| matches(v)),
+    }
 }
