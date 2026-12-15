@@ -102,3 +102,32 @@ pub fn missing_approvals<'a>(
         .filter(|item| item.terms.requires_acceptance && !approved.contains(*item))
         .collect()
 }
+
+/// Terms to show for update confirmation, in their respective plan orders.
+/// A replacement appears as both a removal and an addition.
+#[derive(Debug, Eq, PartialEq)]
+pub struct TermsDiff<'a> {
+    pub removed: Vec<&'a ConsentKey>,
+    pub added: Vec<&'a ConsentKey>,
+}
+
+impl TermsDiff<'_> {
+    pub fn is_empty(&self) -> bool {
+        self.removed.is_empty() && self.added.is_empty()
+    }
+}
+
+/// Compare complete plans, including terms that require no explicit approval.
+/// Repeated references to an identical condition count once. A nonempty diff
+/// needs review even when `missing_approvals` returns no items.
+pub fn diff_terms<'a>(previous: &'a [ConsentKey], candidate: &'a [ConsentKey]) -> TermsDiff<'a> {
+    fn only_in<'a>(plan: &'a [ConsentKey], other: &[ConsentKey]) -> Vec<&'a ConsentKey> {
+        let mut seen: HashSet<_> = other.iter().collect();
+        plan.iter().filter(|item| seen.insert(*item)).collect()
+    }
+
+    TermsDiff {
+        removed: only_in(previous, candidate),
+        added: only_in(candidate, previous),
+    }
+}
