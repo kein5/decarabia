@@ -257,3 +257,7 @@ TOML はインストール計画の入力に限定する。独自の配布アー
 | 最初の連携試験 | ASTAROT の小さな補助モデル。障害時の影響は小さいが依存共有を試せない | 複数依存のモデル。共有効果を測れるが設定移行と障害の切り分けが難しい |
 
 2026-12-15 決定変更：CLI 名を `modelhub` から `deca` に変更した。旧名は一般的で他と衝突しやすく、新名は短く Decarabia とのつながりが分かりやすいため。
+
+### Naming
+
+Decarabia is a recursive acronym for **Decarabia's Engine for Content-Addressed Assets: Retrieval, Archiving, Bundling, Integrity, Attestation**.
