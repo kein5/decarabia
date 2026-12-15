@@ -1,7 +1,10 @@
 //! Field names and TOML shapes for schema version 1.
 
 use super::PinError;
-use crate::{integrity::Sha256Digest, manifest::VariantId};
+use crate::{
+    integrity::Sha256Digest,
+    manifest::{PackageId, VariantId},
+};
 use std::collections::HashSet;
 use toml::{Table, Value};
 
@@ -12,6 +15,7 @@ enum Kind {
     Integer,
     PositiveSize,
     VariantName,
+    PackageName,
     Digest,
     Flag,
     Texts,
@@ -41,6 +45,7 @@ fn check(
             (Text, Value::String(_)) | (Integer, Value::Integer(_)) | (Flag, Value::Boolean(_)) => {
             }
             (PositiveSize, Value::Integer(size)) if *size > 0 => {}
+            (PackageName, Value::String(id)) if id.parse::<PackageId>().is_ok() => {}
             (VariantName, Value::String(id)) if id.parse::<VariantId>().is_ok() => {}
             (Digest, Value::String(hex)) if hex.parse::<Sha256Digest>().is_ok() => {}
             (Texts, Value::Array(items)) if items.iter().all(Value::is_str) => {}
@@ -77,14 +82,24 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
         &[],
     )?;
 
-    // The schema check above guarantees a string ID on every variant.
-    let mut ids = HashSet::new();
-    for variant in table["variants"].as_array().expect("validated variants") {
-        let id = variant["id"].as_str().expect("validated variant ID");
-        if !ids.insert(id) {
+    let variants = table["variants"].as_array().expect("validated variants");
+    unique_keys(variants, "variants", "id")?;
+    for variant in variants {
+        if let Some(edges) = variant.get("dependencies").and_then(Value::as_array) {
+            unique_keys(edges, "dependencies", "role")?;
+        }
+    }
+    Ok(())
+}
+
+// The schema check guarantees a string key on each entry.
+fn unique_keys(items: &[Value], section: &'static str, field: &str) -> Result<(), PinError> {
+    let mut seen = HashSet::new();
+    for item in items {
+        if !seen.insert(item[field].as_str().expect("validated string key")) {
             return Err(PinError::InvalidField {
-                section: "variants",
-                field: "id".into(),
+                section,
+                field: field.into(),
             });
         }
     }
@@ -222,7 +237,7 @@ fn dependency(table: &Table) -> Result<(), PinError> {
         "dependencies",
         &[
             ("role", Text),
-            ("id", Text),
+            ("id", PackageName),
             ("version", Text),
             ("variant", VariantName),
         ],
