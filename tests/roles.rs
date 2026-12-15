@@ -43,6 +43,10 @@ fn rejects_aliases_and_file_directory_conflicts_in_either_order() {
         ("asr", "asr/model.onnx"),
         ("asr/data", "ASR/data/part/01"),
         ("asr/Model.ONNX", "ASR/model.onnx"),
+        ("café", "cafe\u{301}"),
+        ("Straße", "STRASSE"),
+        ("É", "e\u{301}/part"),
+        ("ガ/model", "カ\u{3099}/model"),
     ] {
         let a = left.parse().unwrap();
         let b = right.parse().unwrap();

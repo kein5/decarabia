@@ -27,7 +27,7 @@ impl fmt::Display for RoleError {
 impl Error for RoleError {}
 
 impl<'a> ArtifactRoles<'a> {
-    /// Reject ASCII case aliases and files used as directories across all roles.
+    /// Reject canonical and case aliases and files used as directories across all roles.
     pub fn new(
         files: impl IntoIterator<Item = (&'a str, &'a RelativeFile)>,
     ) -> Result<Self, RoleError> {
