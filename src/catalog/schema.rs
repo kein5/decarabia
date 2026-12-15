@@ -18,6 +18,7 @@ enum Kind {
     PackageName,
     Digest,
     Flag,
+    RedistributionStatus,
     Texts,
     Object(Section),
     Objects(Section),
@@ -48,6 +49,8 @@ fn check(
             (PackageName, Value::String(id)) if id.parse::<PackageId>().is_ok() => {}
             (VariantName, Value::String(id)) if id.parse::<VariantId>().is_ok() => {}
             (Digest, Value::String(hex)) if hex.parse::<Sha256Digest>().is_ok() => {}
+            (RedistributionStatus, Value::String(value))
+                if crate::terms::Redistribution::parse(value).is_some() => {}
             (Texts, Value::Array(items)) if items.iter().all(Value::is_str) => {}
             (Object(validate), Value::Table(child)) => validate(child)?,
             (Objects(validate), Value::Array(items)) => {
@@ -124,7 +127,7 @@ fn license(table: &Table) -> Result<(), PinError> {
             ("url", Text),
             ("text_sha256", Digest),
             ("requires_acceptance", Flag),
-            ("redistribution", Text),
+            ("redistribution", RedistributionStatus),
         ],
         &[],
     )
