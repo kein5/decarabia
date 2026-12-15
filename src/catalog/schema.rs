@@ -1,7 +1,8 @@
 //! Field names and TOML shapes for schema version 1.
 
 use super::PinError;
-use crate::integrity::Sha256Digest;
+use crate::{integrity::Sha256Digest, manifest::VariantId};
+use std::collections::HashSet;
 use toml::{Table, Value};
 
 type Section = fn(&Table) -> Result<(), PinError>;
@@ -10,6 +11,7 @@ enum Kind {
     Text,
     Integer,
     PositiveSize,
+    VariantName,
     Digest,
     Flag,
     Texts,
@@ -39,6 +41,7 @@ fn check(
             (Text, Value::String(_)) | (Integer, Value::Integer(_)) | (Flag, Value::Boolean(_)) => {
             }
             (PositiveSize, Value::Integer(size)) if *size > 0 => {}
+            (VariantName, Value::String(id)) if id.parse::<VariantId>().is_ok() => {}
             (Digest, Value::String(hex)) if hex.parse::<Sha256Digest>().is_ok() => {}
             (Texts, Value::Array(items)) if items.iter().all(Value::is_str) => {}
             (Object(validate), Value::Table(child)) => validate(child)?,
@@ -72,7 +75,20 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
             ("variants", Objects(variant)),
         ],
         &[],
-    )
+    )?;
+
+    // The schema check above guarantees a string ID on every variant.
+    let mut ids = HashSet::new();
+    for variant in table["variants"].as_array().expect("validated variants") {
+        let id = variant["id"].as_str().expect("validated variant ID");
+        if !ids.insert(id) {
+            return Err(PinError::InvalidField {
+                section: "variants",
+                field: "id".into(),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn package(table: &Table) -> Result<(), PinError> {
@@ -104,7 +120,7 @@ fn variant(table: &Table) -> Result<(), PinError> {
         table,
         "variants",
         &[
-            ("id", Text),
+            ("id", VariantName),
             ("format", Text),
             ("requirements", Object(requirements)),
             ("artifacts", Objects(artifact)),
@@ -172,7 +188,7 @@ fn dependency(table: &Table) -> Result<(), PinError> {
             ("role", Text),
             ("id", Text),
             ("version", Text),
-            ("variant", Text),
+            ("variant", VariantName),
         ],
         &[],
     )

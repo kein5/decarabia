@@ -34,7 +34,7 @@ impl fmt::Display for PinError {
             Self::InvalidToml => f.write_str("expected a UTF-8 TOML manifest"),
             Self::UnsupportedSchema => f.write_str("expected schema_version = 1"),
             Self::InvalidField { section, field } => {
-                write!(f, "missing, unknown or mistyped field {section}.{field:?}")
+                write!(f, "invalid or missing field {section}.{field:?}")
             }
             Self::InvalidPackageId => f.write_str("missing or invalid package.id"),
             Self::InvalidVersion => f.write_str("missing or invalid package.version"),
@@ -47,7 +47,7 @@ impl Error for PinError {}
 
 impl ManifestPins {
     /// Pin a manifest by its own identity, without normalizing the source bytes.
-    /// Check required fields, names, TOML types and package identity here. The caller
+    /// Check schema fields, package identity and variant IDs here. The caller
     /// must validate the complete manifest before admitting it to the catalog.
     pub fn pin(&mut self, bytes: &[u8]) -> Result<&Sha256Digest, PinError> {
         let text = str::from_utf8(bytes).map_err(|_| PinError::InvalidToml)?;
