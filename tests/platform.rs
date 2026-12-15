@@ -1,0 +1,73 @@
+use decarabia::platform::{Field, Issue, Requirements, Status, check};
+
+#[test]
+fn each_field_accepts_alternatives_but_both_must_match() {
+    let package = "demo/ja-asr".parse().unwrap();
+    let plan = [Requirements {
+        package: &package,
+        os: &["linux", "windows"],
+        arch: &["x86_64", "aarch64"],
+    }];
+    for os in ["linux", "windows"] {
+        for arch in ["x86_64", "aarch64"] {
+            let report = check(Some(os), Some(arch), plan);
+            assert_eq!(report.status(), Status::Compatible);
+            assert!(report.issues.is_empty());
+        }
+    }
+    assert_eq!(
+        check(Some("macos"), Some("x86_64"), plan).status(),
+        Status::Incompatible
+    );
+    assert_eq!(
+        check(Some("linux"), Some("x86"), plan).status(),
+        Status::Incompatible
+    );
+}
+
+#[test]
+fn dependency_mismatch_overrides_unknown_and_preserves_all_reasons() {
+    let root = "demo/ja-asr".parse().unwrap();
+    let dependency = "demo/logmel".parse().unwrap();
+    let plan = [
+        Requirements {
+            package: &root,
+            os: &["linux", "windows"],
+            arch: &["x86_64"],
+        },
+        Requirements {
+            package: &dependency,
+            os: &["linux"],
+            arch: &["x86_64"],
+        },
+    ];
+    let report = check(Some("linux"), None, plan);
+    assert_eq!(report.status(), Status::Unknown);
+    assert_eq!(report.issues.len(), 2);
+
+    let report = check(Some("windows"), None, plan);
+    assert_eq!(report.status(), Status::Incompatible);
+    assert_eq!(
+        report.issues,
+        [
+            Issue {
+                package: &root,
+                field: Field::Arch,
+                allowed: &["x86_64"],
+                actual: None
+            },
+            Issue {
+                package: &dependency,
+                field: Field::Os,
+                allowed: &["linux"],
+                actual: Some("windows")
+            },
+            Issue {
+                package: &dependency,
+                field: Field::Arch,
+                allowed: &["x86_64"],
+                actual: None
+            },
+        ]
+    );
+}
