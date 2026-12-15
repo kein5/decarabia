@@ -13,6 +13,18 @@ pub enum Redistribution {
     Unknown,
 }
 
+impl Redistribution {
+    /// Only an explicit `unknown` represents unspecified redistribution rights.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "allowed" => Some(Self::Allowed),
+            "denied" => Some(Self::Denied),
+            "unknown" => Some(Self::Unknown),
+            _ => None,
+        }
+    }
+}
+
 /// Conditions as recorded in a manifest, including metadata beyond the text.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct LicenseTerms {
