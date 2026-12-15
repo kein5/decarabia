@@ -16,14 +16,20 @@ enum Kind {
 
 use Kind::*;
 
-fn check(table: &Table, section: &'static str, fields: &[(&str, Kind)]) -> Result<(), PinError> {
+fn check(
+    table: &Table,
+    section: &'static str,
+    required: &[(&str, Kind)],
+    optional: &[(&str, Kind)],
+) -> Result<(), PinError> {
     for (key, value) in table {
         let invalid = || PinError::InvalidField {
             section,
             field: key.clone(),
         };
-        let (_, kind) = fields
+        let (_, kind) = required
             .iter()
+            .chain(optional)
             .find(|(name, _)| *name == key)
             .ok_or_else(invalid)?;
         match (kind, value) {
@@ -39,6 +45,14 @@ fn check(table: &Table, section: &'static str, fields: &[(&str, Kind)]) -> Resul
             _ => return Err(invalid()),
         }
     }
+    for &(name, _) in required {
+        if !table.contains_key(name) {
+            return Err(PinError::InvalidField {
+                section,
+                field: name.into(),
+            });
+        }
+    }
     Ok(())
 }
 
@@ -52,6 +66,7 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
             ("license", Object(license)),
             ("variants", Objects(variant)),
         ],
+        &[],
     )
 }
 
@@ -59,12 +74,8 @@ fn package(table: &Table) -> Result<(), PinError> {
     check(
         table,
         "package",
-        &[
-            ("id", Text),
-            ("version", Text),
-            ("tasks", Texts),
-            ("languages", Texts),
-        ],
+        &[("id", Text), ("version", Text), ("tasks", Texts)],
+        &[("languages", Texts)],
     )
 }
 
@@ -79,6 +90,7 @@ fn license(table: &Table) -> Result<(), PinError> {
             ("requires_acceptance", Flag),
             ("redistribution", Text),
         ],
+        &[],
     )
 }
 
@@ -89,11 +101,10 @@ fn variant(table: &Table) -> Result<(), PinError> {
         &[
             ("id", Text),
             ("format", Text),
-            ("precision", Text),
             ("requirements", Object(requirements)),
             ("artifacts", Objects(artifact)),
-            ("dependencies", Objects(dependency)),
         ],
+        &[("precision", Text), ("dependencies", Objects(dependency))],
     )
 }
 
@@ -106,6 +117,8 @@ fn requirements(table: &Table) -> Result<(), PinError> {
             ("arch", Texts),
             ("runtime", Text),
             ("runtime_version", Text),
+        ],
+        &[
             ("estimated_ram_mib", Integer),
             ("estimated_vram_mib", Integer),
         ],
@@ -122,8 +135,8 @@ fn artifact(table: &Table) -> Result<(), PinError> {
             ("size", Integer),
             ("sha256", Text),
             ("source", Object(source)),
-            ("license", Object(license)),
         ],
+        &[("license", Object(license))],
     )
 }
 
@@ -143,7 +156,7 @@ fn source(table: &Table) -> Result<(), PinError> {
             });
         }
     };
-    check(table, "source", fields)
+    check(table, "source", fields, &[])
 }
 
 fn dependency(table: &Table) -> Result<(), PinError> {
@@ -156,5 +169,6 @@ fn dependency(table: &Table) -> Result<(), PinError> {
             ("version", Text),
             ("variant", Text),
         ],
+        &[],
     )
 }

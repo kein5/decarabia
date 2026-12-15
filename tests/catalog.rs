@@ -103,3 +103,55 @@ fn validates_nested_tables_and_source_specific_fields() {
         ));
     }
 }
+
+#[test]
+fn missing_fields_never_claim_a_release() {
+    let https = include_str!("fixtures/demo/catalog/logmel.toml");
+    for (original, section, line) in [
+        (ASR, "package", "tasks ="),
+        (ASR, "license", "requires_acceptance ="),
+        (ASR, "variants", "format ="),
+        (ASR, "requirements", "runtime_version ="),
+        (ASR, "artifacts", "sha256 ="),
+        (ASR, "source", "revision ="),
+        (ASR, "dependencies", "variant ="),
+        (https, "source", "url = \"https://example.org/logmel/1."),
+    ] {
+        let mut pins = ManifestPins::default();
+        let missing = original.lines().find(|l| l.starts_with(line)).unwrap();
+        let changed = original.replacen(missing, "", 1);
+        assert_eq!(
+            pins.pin(changed.as_bytes()),
+            Err(PinError::InvalidField {
+                section,
+                field: line.split_once(' ').unwrap().0.into(),
+            })
+        );
+        assert!(pins.pin(original.as_bytes()).is_ok());
+    }
+}
+
+#[test]
+fn requires_package_terms_and_complete_optional_file_terms() {
+    let https = include_str!("fixtures/demo/catalog/logmel.toml");
+    let minimal = https
+        .replace("precision = \"fp32\"", "")
+        .replace("estimated_ram_mib = 32", "");
+    assert!(ManifestPins::default().pin(minimal.as_bytes()).is_ok());
+    let (prefix, rest) = minimal.split_once("[license]").unwrap();
+    let (_, variants) = rest.split_once("[[variants]]").unwrap();
+    let missing = format!("{prefix}[[variants]]{variants}");
+    let incomplete = format!("{minimal}\n[variants.artifacts.license]\nexpression = 'MIT'");
+    for (input, section, field) in [
+        (missing, "manifest", "license"),
+        (incomplete, "license", "url"),
+    ] {
+        assert_eq!(
+            ManifestPins::default().pin(input.as_bytes()),
+            Err(PinError::InvalidField {
+                section,
+                field: field.into()
+            })
+        );
+    }
+}
