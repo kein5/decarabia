@@ -1,6 +1,7 @@
 //! Field names and TOML shapes for schema version 1.
 
 use super::PinError;
+use crate::integrity::Sha256Digest;
 use toml::{Table, Value};
 
 type Section = fn(&Table) -> Result<(), PinError>;
@@ -8,6 +9,8 @@ type Section = fn(&Table) -> Result<(), PinError>;
 enum Kind {
     Text,
     Integer,
+    PositiveSize,
+    Digest,
     Flag,
     Texts,
     Object(Section),
@@ -29,6 +32,8 @@ fn check(table: &Table, section: &'static str, fields: &[(&str, Kind)]) -> Resul
         match (kind, value) {
             (Text, Value::String(_)) | (Integer, Value::Integer(_)) | (Flag, Value::Boolean(_)) => {
             }
+            (PositiveSize, Value::Integer(size)) if *size > 0 => {}
+            (Digest, Value::String(hex)) if hex.parse::<Sha256Digest>().is_ok() => {}
             (Texts, Value::Array(items)) if items.iter().all(Value::is_str) => {}
             (Object(validate), Value::Table(child)) => validate(child)?,
             (Objects(validate), Value::Array(items)) => {
@@ -75,7 +80,7 @@ fn license(table: &Table) -> Result<(), PinError> {
         &[
             ("expression", Text),
             ("url", Text),
-            ("text_sha256", Text),
+            ("text_sha256", Digest),
             ("requires_acceptance", Flag),
             ("redistribution", Text),
         ],
@@ -119,8 +124,8 @@ fn artifact(table: &Table) -> Result<(), PinError> {
         &[
             ("role", Text),
             ("path", Text),
-            ("size", Integer),
-            ("sha256", Text),
+            ("size", PositiveSize),
+            ("sha256", Digest),
             ("source", Object(source)),
             ("license", Object(license)),
         ],
