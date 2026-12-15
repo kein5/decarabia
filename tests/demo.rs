@@ -2,7 +2,6 @@
 //! Never request the example URLs or pass these bytes to a runtime.
 
 use decarabia::integrity::Sha256Digest;
-use sha2::{Digest, Sha256};
 use std::{fs, num::NonZeroU64, path::Path};
 use toml::Table;
 
@@ -16,7 +15,7 @@ fn demo_files_match_pins_and_detect_single_byte_changes() {
         let terms = fs::read(root.join(format!("terms/{name}.txt"))).unwrap();
         assert_eq!(
             manifest["license"]["text_sha256"].as_str().unwrap(),
-            format!("{:x}", Sha256::digest(terms))
+            Sha256Digest::from_bytes(&terms).to_string()
         );
         let variant = &manifest["variants"][0];
         for file in variant["artifacts"].as_array().unwrap() {
