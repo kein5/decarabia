@@ -3,7 +3,7 @@
 use sha2::{Digest, Sha256};
 use std::{
     error::Error,
-    fmt,
+    fmt::{self, Write},
     io::{self, Read},
     num::NonZeroU64,
     str::FromStr,
@@ -49,7 +49,15 @@ impl Sha256Digest {
     /// Hash the exact bytes of a manifest, lock file, or license text.
     /// Compare against the pin before decoding or normalizing the content.
     pub fn from_bytes(bytes: &[u8]) -> Self {
-        Self(format!("{:x}", Sha256::digest(bytes)))
+        Self::from_hash(Sha256::digest(bytes))
+    }
+
+    fn from_hash(hash: sha2::digest::Output<Sha256>) -> Self {
+        let mut hex = String::with_capacity(64);
+        for byte in hash {
+            write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
+        }
+        Self(hex)
     }
 
     /// Read a complete artifact from its beginning. Return false for a size
@@ -73,6 +81,6 @@ impl Sha256Digest {
             remaining -= count as u64;
             hash.update(&buffer[..count]);
         }
-        Ok(remaining == 0 && format!("{:x}", hash.finalize()) == self.0)
+        Ok(remaining == 0 && Self::from_hash(hash.finalize()) == *self)
     }
 }
