@@ -1,0 +1,43 @@
+use decarabia::catalog::{ManifestPins, PinError};
+
+const ASR: &str = include_str!("fixtures/demo/catalog/ja-asr.toml");
+
+fn rejects(input: &str, section: &'static str, field: &str) {
+    let mut pins = ManifestPins::default();
+    assert_eq!(
+        pins.pin(input.as_bytes()),
+        Err(PinError::InvalidField {
+            section,
+            field: field.into()
+        })
+    );
+    assert!(pins.pin(ASR.as_bytes()).is_ok());
+}
+
+#[test]
+fn checks_destination_and_hub_file_names_before_pinning() {
+    for bad in ["../model", "/model", "dir//model", "aux.onnx"] {
+        rejects(&ASR.replace("asr/config.json", bad), "artifacts", "path");
+        rejects(&ASR.replace("cpu/config.json", bad), "source", "file");
+    }
+}
+
+#[test]
+fn rejects_collisions_across_roles_including_normalized_parent_paths() {
+    let input = ASR.replace("asr/model.onnx", "asr/café");
+    for alias in ["asr/café", "ASR/CAFÉ", "asr/cafe\u{301}/config.json", "asr"] {
+        rejects(
+            &input.replace("asr/config.json", alias),
+            "artifacts",
+            "path",
+        );
+    }
+}
+
+#[test]
+fn each_variant_needs_weights_and_can_have_multiple_shards() {
+    let without = ASR.replace("role = \"weights\"", "role = \"config\"");
+    rejects(&without, "artifacts", "role");
+    let shards = ASR.replace("role = \"config\"", "role = \"weights\"");
+    assert!(ManifestPins::default().pin(shards.as_bytes()).is_ok());
+}
