@@ -29,6 +29,7 @@ pub enum ProjectError {
     InvalidProjectId,
     InvalidRequirements,
     InvalidField { index: usize, field: &'static str },
+    UnknownField { location: String, key: String },
 }
 
 impl fmt::Display for ProjectError {
@@ -41,6 +42,7 @@ impl fmt::Display for ProjectError {
             Self::InvalidField { index, field } => {
                 write!(f, "missing or invalid requirements[{index}].{field}")
             }
+            Self::UnknownField { location, key } => write!(f, "unknown field {location}.{key:?}"),
         }
     }
 }
@@ -49,6 +51,20 @@ impl Error for ProjectError {}
 
 fn nonblank(value: &Value) -> Option<&str> {
     value.as_str().filter(|s| !s.trim().is_empty())
+}
+
+fn check_fields(
+    table: &toml::Table,
+    location: impl fmt::Display,
+    allowed: &[&str],
+) -> Result<(), ProjectError> {
+    if let Some(key) = table.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(ProjectError::UnknownField {
+            location: location.to_string(),
+            key: key.clone(),
+        });
+    }
+    Ok(())
 }
 
 /// Preserve declaration order and repeated constraints. Hash the input bytes
@@ -62,9 +78,18 @@ pub fn parse(bytes: &[u8]) -> Result<Project, ProjectError> {
     if table.get("schema_version").and_then(Value::as_integer) != Some(1) {
         return Err(UnsupportedSchema);
     }
-    let id = table
+    check_fields(
+        &table,
+        "root",
+        &["schema_version", "project", "requirements"],
+    )?;
+    let project = table
         .get("project")
-        .and_then(|p| p.get("id"))
+        .and_then(Value::as_table)
+        .ok_or(InvalidProjectId)?;
+    check_fields(project, "project", &["id"])?;
+    let id = project
+        .get("id")
         .and_then(nonblank)
         .ok_or(InvalidProjectId)?;
     let entries = table
@@ -73,6 +98,14 @@ pub fn parse(bytes: &[u8]) -> Result<Project, ProjectError> {
         .ok_or(InvalidRequirements)?;
     let mut requirements = Vec::with_capacity(entries.len());
     for (index, entry) in entries.iter().enumerate() {
+        let entry = entry
+            .as_table()
+            .ok_or(InvalidField { index, field: "id" })?;
+        check_fields(
+            entry,
+            format_args!("requirements[{index}]"),
+            &["id", "version", "variant"],
+        )?;
         let field = |name| {
             entry
                 .get(name)

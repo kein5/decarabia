@@ -92,5 +92,11 @@ fn reports_unknown_keys_without_echoing_their_values() {
 #[test]
 fn rejects_misspelled_requirement_sections_instead_of_skipping_them() {
     let input = format!("{INPUT}\n[[requirement]]\nid = 'demo/logmel'\n");
-    assert!(parse(input.as_bytes()).is_err());
+    assert_eq!(
+        parse(input.as_bytes()),
+        Err(UnknownField {
+            location: "root".into(),
+            key: "requirement".into(),
+        })
+    );
 }
