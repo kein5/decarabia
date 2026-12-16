@@ -262,7 +262,7 @@ fn dependency(table: &Table) -> Result<(), PinError> {
         &[
             ("role", Text),
             ("id", PackageName),
-            ("version", Text),
+            ("version", NonBlankText),
             ("variant", VariantName),
         ],
         &[],
