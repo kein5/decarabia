@@ -12,6 +12,7 @@ type Section = fn(&Table) -> Result<(), PinError>;
 
 enum Kind {
     Text,
+    NonBlankText,
     Integer,
     PositiveSize,
     VariantName,
@@ -46,6 +47,7 @@ fn check(
         match (kind, value) {
             (Text, Value::String(_)) | (Integer, Value::Integer(_)) | (Flag, Value::Boolean(_)) => {
             }
+            (NonBlankText, Value::String(text)) if !text.trim().is_empty() => {}
             (PositiveSize, Value::Integer(size)) if *size > 0 => {}
             (PackageName, Value::String(id)) if id.parse::<PackageId>().is_ok() => {}
             (VariantName, Value::String(id)) if id.parse::<VariantId>().is_ok() => {}
@@ -128,8 +130,8 @@ fn license(table: &Table) -> Result<(), PinError> {
         table,
         "license",
         &[
-            ("expression", Text),
-            ("url", Text),
+            ("expression", NonBlankText),
+            ("url", NonBlankText),
             ("text_sha256", Digest),
             ("requires_acceptance", Flag),
             ("redistribution", RedistributionStatus),

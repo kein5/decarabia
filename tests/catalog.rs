@@ -192,3 +192,32 @@ fn dependency_variant_must_be_a_valid_reference() {
     );
     assert!(pins.pin(ASR.as_bytes()).is_ok());
 }
+
+#[test]
+fn blank_license_fields_never_claim_a_release() {
+    let original = include_str!("fixtures/demo/catalog/logmel.toml");
+    let (_, rest) = original.split_once("[license]").unwrap();
+    let (license, _) = rest.split_once("[[variants]]").unwrap();
+    for (field, value) in [
+        ("expression", "LicenseRef-Demo-Frontend"),
+        ("url", "https://example.org/logmel/LICENSE"),
+    ] {
+        for blank in ["", "  ", "\u{3000}"] {
+            let invalid = license.replace(value, blank);
+            for input in [
+                original.replace(license, &invalid),
+                format!("{original}\n[variants.artifacts.license]{invalid}"),
+            ] {
+                let mut pins = ManifestPins::default();
+                assert_eq!(
+                    pins.pin(input.as_bytes()),
+                    Err(PinError::InvalidField {
+                        section: "license",
+                        field: field.into(),
+                    })
+                );
+                assert!(pins.pin(original.as_bytes()).is_ok());
+            }
+        }
+    }
+}
