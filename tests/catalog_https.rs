@@ -1,0 +1,50 @@
+use decarabia::catalog::{ManifestPins, PinError};
+
+const LOGMEL: &str = include_str!("fixtures/demo/catalog/logmel.toml");
+
+fn manifest(url: &str) -> String {
+    LOGMEL.replace("https://example.org/logmel/1.0.3/frontend.onnx", url)
+}
+
+#[test]
+fn https_sources_require_an_absolute_https_location_without_userinfo() {
+    for url in [
+        "http://example.org/model",
+        "file:///model",
+        "//example.org/model",
+        "https://",
+        "https:///model",
+        "https://?model",
+        "https://:443/model",
+        "https://user@example.org/model",
+        "https://user:pass@example.org/model",
+        "https://example.org bad/model",
+        "https://example.org\\\\model",
+    ] {
+        let mut pins = ManifestPins::default();
+        assert_eq!(
+            pins.pin(manifest(url).as_bytes()),
+            Err(PinError::InvalidField {
+                section: "source",
+                field: "url".into(),
+            }),
+            "{url:?}"
+        );
+        assert!(pins.pin(LOGMEL.as_bytes()).is_ok());
+    }
+}
+
+#[test]
+fn https_sources_allow_ports_and_at_signs_outside_the_authority() {
+    for url in [
+        "HtTpS://example.org:443/@models/file",
+        "https://example.org?name=a@b",
+        "https://[2001:db8::1]/model",
+    ] {
+        assert!(
+            ManifestPins::default()
+                .pin(manifest(url).as_bytes())
+                .is_ok()
+        );
+    }
+}
