@@ -46,7 +46,8 @@ impl FromStr for RelativeFile {
         // Native path iteration can discard empty and dot components.
         for part in value.split('/') {
             if part.is_empty()
-                || part.ends_with([' ', '.'])
+                || part.ends_with('.')
+                || part.ends_with(char::is_whitespace)
                 || part.bytes().any(|b| b < 32 || br#"\:<>"|?*"#.contains(&b))
                 || reserved_device(part)
             {
