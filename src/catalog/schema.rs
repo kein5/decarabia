@@ -237,9 +237,19 @@ fn has_https_source_shape(url: &str) -> bool {
         return false;
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let (host, port) = if authority.ends_with(']') {
+        (authority, "")
+    } else {
+        authority.rsplit_once(':').unwrap_or((authority, ""))
+    };
+    let valid_host = match host.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        Some(address) => address.parse::<std::net::Ipv6Addr>().is_ok(),
+        None => !host.is_empty() && !host.contains([':', '[', ']']),
+    };
     scheme.eq_ignore_ascii_case("https")
-        && !authority.is_empty()
-        && !authority.starts_with(':')
+        && valid_host
+        && (port.is_empty()
+            || (port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok()))
         && !authority.contains('@')
         && !url
             .chars()

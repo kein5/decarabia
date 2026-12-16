@@ -23,6 +23,8 @@ fn https_sources_require_an_absolute_https_location_without_userinfo() {
         "https://[2001:db8::1]:65536/model",
         "https://[2001:db8::1]443/model",
         "https://[bad]:443/model",
+        "https://example.org]:443/model",
+        "https://[2001:db8::1/model",
         "https://2001:db8::1/model",
         "https://user@example.org/model",
         "https://user:pass@example.org/model",
@@ -49,6 +51,8 @@ fn https_sources_allow_ports_and_at_signs_outside_the_authority() {
         "https://example.org?name=a@b",
         "https://[2001:db8::1]/model",
         "https://[2001:db8::1]:8443/model",
+        "https://example.org:0/model",
+        "https://example.org:/model",
         "https://example.org:65535/model:abc?port=:65536",
     ] {
         assert!(
