@@ -218,7 +218,7 @@ fn artifact(table: &Table) -> Result<(), PinError> {
         table,
         "artifacts",
         &[
-            ("role", Text),
+            ("role", NonBlankText),
             ("path", ArtifactFile),
             ("size", PositiveSize),
             ("sha256", Digest),
@@ -260,7 +260,7 @@ fn dependency(table: &Table) -> Result<(), PinError> {
         table,
         "dependencies",
         &[
-            ("role", Text),
+            ("role", NonBlankText),
             ("id", PackageName),
             ("version", Text),
             ("variant", VariantName),
