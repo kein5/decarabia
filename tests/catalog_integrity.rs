@@ -166,3 +166,21 @@ fn platform_alternatives_must_have_names() {
         }
     }
 }
+
+#[test]
+fn task_and_language_entries_must_have_names() {
+    for (field, original) in [("tasks", r#"["asr"]"#), ("languages", r#"["ja"]"#)] {
+        for invalid in ["['']", "['custom', '  ']", "['　']"] {
+            rejects(&ASR.replace(original, invalid), "package", field);
+        }
+        let empty = ASR.replace(original, "[]");
+        assert!(ManifestPins::default().pin(empty.as_bytes()).is_ok());
+    }
+}
+
+#[test]
+fn optional_precision_must_be_nonblank_when_present() {
+    for blank in ["", "  ", "　"] {
+        rejects(&ASR.replace("fp32", blank), "variants", "precision");
+    }
+}
