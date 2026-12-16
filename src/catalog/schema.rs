@@ -25,6 +25,7 @@ enum Kind {
     Texts,
     Object(Section),
     Objects(Section),
+    HubRepo,
     HubRevision,
     HttpsUrl,
     ArtifactFile,
@@ -76,6 +77,7 @@ fn check(
                     validate(item.as_table().ok_or_else(invalid)?)?;
                 }
             }
+            (HubRepo, Value::String(repo)) if is_hub_repo(repo) => {}
             // Check the full commit ID syntax offline. The source adapter must
             // still verify the requested commit when fetching the file.
             (HubRevision, Value::String(id))
@@ -255,6 +257,24 @@ fn artifact(table: &Table) -> Result<(), PinError> {
     )
 }
 
+fn is_hub_repo(repo: &str) -> bool {
+    let valid_part = |part: &str| {
+        (1..=96).contains(&part.len())
+            && !part.starts_with(['.', '-'])
+            && !part.ends_with(['.', '-'])
+            && !part.contains("--")
+            && !part.contains("..")
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    };
+    !repo.ends_with(".git")
+        && match repo.split_once('/') {
+            Some((namespace, name)) => valid_part(namespace) && valid_part(name),
+            None => valid_part(repo),
+        }
+}
+
 fn has_https_source_shape(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
@@ -284,7 +304,7 @@ fn source(table: &Table) -> Result<(), PinError> {
         Some("https") => &[("kind", Text), ("url", HttpsUrl)],
         Some("huggingface") => &[
             ("kind", Text),
-            ("repo", NonBlankText),
+            ("repo", HubRepo),
             ("revision", HubRevision),
             ("file", ArtifactFile),
         ],

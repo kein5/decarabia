@@ -41,3 +41,53 @@ fn accepts_full_hex_revisions_and_keeps_the_original_spelling_pinned() {
         Err(PinError::Changed { .. })
     ));
 }
+
+#[test]
+fn rejects_malformed_repository_ids_on_later_artifacts() {
+    let (prefix, suffix) = ASR.rsplit_once("demo/ja-asr").unwrap();
+    let too_long = "a".repeat(97);
+    for repo in [
+        &format!("{too_long}/model"),
+        &format!("demo/{too_long}"),
+        "demo/café",
+        "https://huggingface.co/demo/ja-asr",
+        "datasets/demo/ja-asr",
+        "/ja-asr",
+        "demo/",
+        "demo/..",
+        "demo/ja asr",
+        "demo/ja-asr@main",
+        "demo/ja-asr?rev=main",
+        "demo/.hidden",
+        "demo/model-",
+        "demo/foo--bar",
+        "demo/foo..bar",
+        "demo/model.git",
+    ] {
+        let mut pins = ManifestPins::default();
+        let input = format!("{prefix}{repo}{suffix}");
+        assert_eq!(
+            pins.pin(input.as_bytes()),
+            Err(PinError::InvalidField {
+                section: "source",
+                field: "repo".into(),
+            }),
+            "{repo:?}"
+        );
+        assert!(pins.pin(ASR.as_bytes()).is_ok());
+    }
+}
+
+#[test]
+fn accepts_bare_and_namespaced_hub_repository_ids() {
+    let (prefix, suffix) = ASR.rsplit_once("demo/ja-asr").unwrap();
+    let limit = "a".repeat(96);
+    for repo in [
+        "bert-base-cased",
+        "Demo_1/Ja-ASR.v2",
+        &format!("{limit}/{limit}"),
+    ] {
+        let input = format!("{prefix}{repo}{suffix}");
+        assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+    }
+}
