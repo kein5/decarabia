@@ -113,3 +113,16 @@ fn memory_estimates_must_be_nonnegative_integers() {
         }
     }
 }
+
+#[test]
+fn rejects_declared_pickle_formats_even_with_onnx_filenames() {
+    let manifest = |format: &str| ASR.replace("format = \"onnx\"", &format!("format = '{format}'"));
+    for format in ["pickle", "PKL", " PiCkLe ", "　pkl　"] {
+        rejects(&manifest(format), "variants", "format");
+    }
+    assert!(
+        ManifestPins::default()
+            .pin(manifest("custom").as_bytes())
+            .is_ok()
+    );
+}
