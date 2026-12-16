@@ -91,6 +91,12 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
     )?;
 
     let variants = table["variants"].as_array().expect("validated variants");
+    if variants.is_empty() {
+        return Err(PinError::InvalidField {
+            section: "manifest",
+            field: "variants".into(),
+        });
+    }
     unique_keys(variants, "variants", "id")?;
     for variant in variants {
         if let Some(edges) = variant.get("dependencies").and_then(Value::as_array) {
