@@ -63,3 +63,22 @@ fn validates_every_artifact_and_license_digest_before_pinning() {
         }
     }
 }
+
+#[test]
+fn compatibility_fields_must_not_be_blank() {
+    for (section, field) in [
+        ("variants", "format"),
+        ("requirements", "runtime"),
+        ("requirements", "runtime_version"),
+    ] {
+        let prefix = format!("{field} = ");
+        let line = ASR.lines().find(|line| line.starts_with(&prefix)).unwrap();
+        for blank in ["", "  ", "\u{3000}"] {
+            rejects(
+                &ASR.replace(line, &format!("{prefix}'{blank}'")),
+                section,
+                field,
+            );
+        }
+    }
+}
