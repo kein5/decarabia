@@ -23,6 +23,7 @@ enum Kind {
     Flag,
     RedistributionStatus,
     Texts,
+    NonBlankTexts,
     Object(Section),
     Objects(Section),
     HubRepo,
@@ -71,6 +72,10 @@ fn check(
             (RedistributionStatus, Value::String(value))
                 if crate::terms::Redistribution::parse(value).is_some() => {}
             (Texts, Value::Array(items)) if items.iter().all(Value::is_str) => {}
+            (NonBlankTexts, Value::Array(items))
+                if items
+                    .iter()
+                    .all(|item| item.as_str().is_some_and(|text| !text.trim().is_empty())) => {}
             (Object(validate), Value::Table(child)) => validate(child)?,
             (Objects(validate), Value::Array(items)) => {
                 for item in items {
@@ -230,8 +235,8 @@ fn requirements(table: &Table) -> Result<(), PinError> {
         table,
         "requirements",
         &[
-            ("os", Texts),
-            ("arch", Texts),
+            ("os", NonBlankTexts),
+            ("arch", NonBlankTexts),
             ("runtime", NonBlankText),
             ("runtime_version", NonBlankText),
         ],

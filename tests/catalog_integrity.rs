@@ -153,3 +153,16 @@ fn one_digest_must_have_one_size_across_variants() {
         "size",
     );
 }
+
+#[test]
+fn platform_alternatives_must_have_names() {
+    for (field, options) in [("os", r#"["linux", "windows"]"#), ("arch", r#"["x86_64"]"#)] {
+        for invalid in ["['']", "['custom', '  ']", "['　']", "['custom', 1]"] {
+            rejects(&ASR.replace(options, invalid), "requirements", field);
+        }
+        for valid in ["[]", "['custom', 'other']"] {
+            let input = ASR.replace(options, valid);
+            assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+        }
+    }
+}
