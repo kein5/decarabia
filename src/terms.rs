@@ -66,7 +66,8 @@ impl LicenseTerms {
             return Err(TextError::DigestMismatch);
         }
         let text = str::from_utf8(bytes).map_err(|_| TextError::InvalidUtf8)?;
-        if text.trim().is_empty() {
+        let content = text.strip_prefix('\u{feff}').unwrap_or(text);
+        if content.trim().is_empty() {
             return Err(TextError::Missing);
         }
         Ok(text)
