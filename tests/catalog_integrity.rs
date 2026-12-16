@@ -126,3 +126,30 @@ fn rejects_declared_pickle_formats_even_with_onnx_filenames() {
             .is_ok()
     );
 }
+
+#[test]
+fn one_digest_must_have_one_size_within_a_variant() {
+    let mut digests = ASR.lines().filter(|line| line.starts_with("sha256 = "));
+    let first = digests.next().unwrap();
+    let second = digests.next().unwrap();
+    let shared = ASR.replace(second, first);
+    assert!(ManifestPins::default().pin(shared.as_bytes()).is_ok());
+    rejects(
+        &shared.replacen("size = 22", "size = 23", 1),
+        "artifacts",
+        "size",
+    );
+}
+
+#[test]
+fn one_digest_must_have_one_size_across_variants() {
+    let (_, variant) = ASR.split_once("[[variants]]").unwrap();
+    let other = variant.replacen("onnx-cpu", "onnx-gpu", 1);
+    let shared = format!("{ASR}\n[[variants]]{other}");
+    assert!(ManifestPins::default().pin(shared.as_bytes()).is_ok());
+    rejects(
+        &shared.replacen("size = 22", "size = 23", 1),
+        "artifacts",
+        "size",
+    );
+}
