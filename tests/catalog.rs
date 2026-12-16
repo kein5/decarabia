@@ -157,6 +157,28 @@ fn requires_package_terms_and_complete_optional_file_terms() {
 }
 
 #[test]
+fn an_empty_variant_list_cannot_claim_a_release() {
+    let (header, _) = ASR.split_once("[[variants]]").unwrap();
+    let input = format!("variants = []\n{header}");
+    let mut pins = ManifestPins::default();
+    assert_eq!(
+        pins.pin(input.as_bytes()),
+        Err(PinError::InvalidField {
+            section: "manifest",
+            field: "variants".into(),
+        })
+    );
+    assert!(pins.pin(ASR.as_bytes()).is_ok());
+}
+
+#[test]
+fn a_variant_can_have_no_dependencies() {
+    let leaf = include_str!("fixtures/demo/catalog/logmel.toml");
+    let input = leaf.replace("[[variants]]", "[[variants]]\ndependencies = []");
+    assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+}
+
+#[test]
 fn variant_ids_must_be_valid_and_unique_within_each_package() {
     let logmel = include_str!("fixtures/demo/catalog/logmel.toml");
     let (_, variant) = logmel.split_once("[[variants]]").unwrap();
