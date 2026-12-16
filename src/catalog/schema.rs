@@ -5,7 +5,7 @@ use crate::{
     integrity::Sha256Digest,
     manifest::{PackageId, VariantId},
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use toml::{Table, Value};
 
 type Section = fn(&Table) -> Result<(), PinError>;
@@ -121,9 +121,23 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
         });
     }
     unique_keys(variants, "variants", "id")?;
+    let mut sizes = HashMap::new();
     for variant in variants {
         if let Some(edges) = variant.get("dependencies").and_then(Value::as_array) {
             unique_keys(edges, "dependencies", "role")?;
+        }
+        for artifact in variant["artifacts"]
+            .as_array()
+            .expect("validated artifacts")
+        {
+            let digest = artifact["sha256"].as_str().expect("validated digest");
+            let size = artifact["size"].as_integer().expect("validated size");
+            if *sizes.entry(digest).or_insert(size) != size {
+                return Err(PinError::InvalidField {
+                    section: "artifacts",
+                    field: "size".into(),
+                });
+            }
         }
     }
     Ok(())
