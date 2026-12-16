@@ -25,6 +25,7 @@ enum Kind {
     Object(Section),
     Objects(Section),
     HubRevision,
+    HttpsUrl,
     ArtifactFile,
 }
 
@@ -68,6 +69,7 @@ fn check(
             // still verify the requested commit when fetching the file.
             (HubRevision, Value::String(id))
                 if id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {}
+            (HttpsUrl, Value::String(url)) if has_https_source_shape(url) => {}
             (ArtifactFile, Value::String(path)) => {
                 if path.rsplit_once('.').is_some_and(|(_, ext)| {
                     ext.eq_ignore_ascii_case("pkl") || ext.eq_ignore_ascii_case("pickle")
@@ -230,9 +232,23 @@ fn artifact(table: &Table) -> Result<(), PinError> {
     )
 }
 
+fn has_https_source_shape(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    scheme.eq_ignore_ascii_case("https")
+        && !authority.is_empty()
+        && !authority.starts_with(':')
+        && !authority.contains('@')
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+}
+
 fn source(table: &Table) -> Result<(), PinError> {
     let fields: &[_] = match table.get("kind").and_then(Value::as_str) {
-        Some("https") => &[("kind", Text), ("url", NonBlankText)],
+        Some("https") => &[("kind", Text), ("url", HttpsUrl)],
         Some("huggingface") => &[
             ("kind", Text),
             ("repo", NonBlankText),
