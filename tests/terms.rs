@@ -91,6 +91,26 @@ fn verifies_original_text_even_without_an_acceptance_prompt() {
 }
 
 #[test]
+fn a_utf8_bom_does_not_count_as_license_text() {
+    let mut terms = asr().terms;
+    for text in ["\u{feff}", "\u{feff} \r\n"] {
+        terms.text_sha256 = Sha256Digest::from_bytes(text.as_bytes());
+        assert_eq!(
+            terms.verified_utf8_text(text.as_bytes()),
+            Err(TextError::Missing)
+        );
+    }
+
+    let original = "\u{feff}条件\r\n";
+    terms.text_sha256 = Sha256Digest::from_bytes(original.as_bytes());
+    assert_eq!(terms.verified_utf8_text(original.as_bytes()), Ok(original));
+    assert_eq!(
+        terms.verified_utf8_text("条件\r\n".as_bytes()),
+        Err(TextError::DigestMismatch)
+    );
+}
+
+#[test]
 fn a_matching_digest_cannot_supply_missing_or_undecodable_text() {
     let mut terms = asr().terms;
     for bytes in [b"".as_slice(), b" \t\r\n"] {
