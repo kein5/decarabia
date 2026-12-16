@@ -1,17 +1,40 @@
 //! Offline data for design §7. The .onnx files contain synthetic text only.
 //! Never request the example URLs or pass these bytes to a runtime.
 
-use decarabia::integrity::Sha256Digest;
+use decarabia::{catalog::ManifestPins, integrity::Sha256Digest};
 use std::{fs, num::NonZeroU64, path::Path};
 use toml::Table;
 
 #[test]
 fn demo_files_match_pins_and_detect_single_byte_changes() {
     let root = Path::new("tests/fixtures/demo");
+    let asr = fs::read_to_string(root.join("catalog/ja-asr.toml")).unwrap();
+    let logmel = fs::read_to_string(root.join("catalog/logmel.toml")).unwrap();
+    let mut pins = ManifestPins::default();
+    pins.pin(asr.as_bytes()).unwrap();
+    pins.pin(logmel.as_bytes()).unwrap();
+    for (id, version, text) in [
+        ("demo/ja-asr", "1.2.0", &asr),
+        ("demo/logmel", "1.0.3", &logmel),
+    ] {
+        assert_eq!(
+            pins.get(&id.parse().unwrap(), &version.parse().unwrap()),
+            Some(&Sha256Digest::from_bytes(text.as_bytes())),
+            "{id} {version}"
+        );
+    }
+
+    let asr = asr.parse::<Table>().unwrap();
+    let logmel = logmel.parse::<Table>().unwrap();
+    let frontend = &asr["variants"][0]["dependencies"][0];
+    assert_eq!(frontend["role"].as_str(), Some("frontend"));
+    assert_eq!(frontend["id"].as_str(), Some("demo/logmel"));
+    assert_eq!(frontend["version"].as_str(), Some("^1.0"));
+    assert_eq!(frontend["variant"].as_str(), Some("onnx-cpu"));
+    assert_eq!(frontend["variant"], logmel["variants"][0]["id"]);
+
     let mut sizes = Vec::new();
-    for name in ["ja-asr", "logmel"] {
-        let text = fs::read_to_string(root.join(format!("catalog/{name}.toml"))).unwrap();
-        let manifest = text.parse::<Table>().unwrap();
+    for (name, manifest) in [("ja-asr", asr), ("logmel", logmel)] {
         let terms = fs::read(root.join(format!("terms/{name}.txt"))).unwrap();
         assert_eq!(
             manifest["license"]["text_sha256"].as_str().unwrap(),
