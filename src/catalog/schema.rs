@@ -222,10 +222,10 @@ fn artifact(table: &Table) -> Result<(), PinError> {
 
 fn source(table: &Table) -> Result<(), PinError> {
     let fields: &[_] = match table.get("kind").and_then(Value::as_str) {
-        Some("https") => &[("kind", Text), ("url", Text)],
+        Some("https") => &[("kind", Text), ("url", NonBlankText)],
         Some("huggingface") => &[
             ("kind", Text),
-            ("repo", Text),
+            ("repo", NonBlankText),
             ("revision", HubRevision),
             ("file", Text),
         ],
