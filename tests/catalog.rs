@@ -243,3 +243,31 @@ fn blank_license_fields_never_claim_a_release() {
         }
     }
 }
+
+#[test]
+fn blank_source_locations_never_claim_a_release() {
+    let https = include_str!("fixtures/demo/catalog/logmel.toml");
+    for (manifest, field, location) in [
+        (ASR, "repo", "demo/ja-asr"),
+        (
+            https,
+            "url",
+            "https://example.org/logmel/1.0.3/frontend.onnx",
+        ),
+    ] {
+        let (prefix, suffix) = manifest.rsplit_once(location).unwrap();
+        for blank in ["", "  ", "\u{3000}"] {
+            let mut pins = ManifestPins::default();
+            let invalid = format!("{prefix}{blank}{suffix}");
+            assert_eq!(
+                pins.pin(invalid.as_bytes()),
+                Err(PinError::InvalidField {
+                    section: "source",
+                    field: field.into(),
+                }),
+                "{field} = {blank:?}"
+            );
+            assert!(pins.pin(manifest.as_bytes()).is_ok());
+        }
+    }
+}
