@@ -47,7 +47,7 @@ cargo run --locked --bin deca -- --version
 | --- | --- |
 | [`decarabia::manifest`](src/manifest.rs) | Validate package and variant IDs, stable package versions, and individual relative file names. Look up files by role. |
 | [`decarabia::catalog`](src/catalog.rs) | Keep in-memory pins for manifest bytes and detect changes to the same package ID and version. |
-| [`decarabia::resolve`](src/resolve.rs) | Check a selected dependency graph for cycles or missing packages and report the path from a requested root. |
+| [`decarabia::resolve`](src/resolve.rs) | Read [project requirements](src/resolve/project.rs) and hash the original TOML bytes. Select the highest release that meets the supplied constraints. Trace cycles and missing dependencies back to a requested root. |
 | [`decarabia::platform`](src/platform.rs) | Check OS and CPU architecture requirements for selected packages and their dependencies. See which requirements fail or lack detection data. |
 | [`decarabia::integrity`](src/integrity.rs) | Use `Sha256Digest` to check a byte stream against a pinned SHA-256 digest and a positive file size. |
 | [`decarabia::repair`](src/repair.rs) | Plan repairs using verified local copies. If none are available offline, identify the missing digest. |

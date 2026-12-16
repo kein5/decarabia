@@ -108,6 +108,25 @@ impl Constraint {
 /// Select from the releases providing the requested variant. Once a version
 /// is selected, only that version may satisfy later requests. On failure the
 /// caller must report the conflicting request paths without backtracking.
+///
+/// [`project::parse`] preserves version expressions as strings. The caller
+/// converts them to comparisons before selecting a release. For example,
+/// `>=1.9.0, <2.0.0` gives two bounds.
+///
+/// ```
+/// use decarabia::resolve::{Constraint, select_release};
+///
+/// let available = ["1.9.0", "1.10.0", "2.0.0"].map(|s| s.parse().unwrap()).into();
+/// let bounds = [
+///     Constraint::AtLeast("1.9.0".parse().unwrap()),
+///     Constraint::Less("2.0.0".parse().unwrap()),
+/// ];
+/// let chosen = select_release(&available, &bounds, None).unwrap();
+/// assert_eq!(chosen.to_string(), "1.10.0");
+///
+/// let later = [Constraint::Less("1.10.0".parse().unwrap())];
+/// assert_eq!(select_release(&available, &later, Some(chosen)), None);
+/// ```
 pub fn select_release<'a>(
     available: &'a BTreeSet<PackageVersion>,
     constraints: &[Constraint],
