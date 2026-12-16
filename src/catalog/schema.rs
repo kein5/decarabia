@@ -24,6 +24,7 @@ enum Kind {
     Object(Section),
     Objects(Section),
     HubRevision,
+    ArtifactFile,
 }
 
 use Kind::*;
@@ -65,6 +66,13 @@ fn check(
             // still verify the requested commit when fetching the file.
             (HubRevision, Value::String(id))
                 if id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {}
+            (ArtifactFile, Value::String(path)) => {
+                if path.rsplit_once('.').is_some_and(|(_, ext)| {
+                    ext.eq_ignore_ascii_case("pkl") || ext.eq_ignore_ascii_case("pickle")
+                }) {
+                    return Err(invalid());
+                }
+            }
             _ => return Err(invalid()),
         }
     }
@@ -211,7 +219,7 @@ fn artifact(table: &Table) -> Result<(), PinError> {
         "artifacts",
         &[
             ("role", Text),
-            ("path", Text),
+            ("path", ArtifactFile),
             ("size", PositiveSize),
             ("sha256", Digest),
             ("source", Object(source)),
@@ -227,7 +235,7 @@ fn source(table: &Table) -> Result<(), PinError> {
             ("kind", Text),
             ("repo", Text),
             ("revision", HubRevision),
-            ("file", Text),
+            ("file", ArtifactFile),
         ],
         _ => {
             return Err(PinError::InvalidField {
