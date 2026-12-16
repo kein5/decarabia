@@ -82,3 +82,21 @@ fn accepts_bare_and_namespaced_hub_repository_ids() {
         assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
     }
 }
+
+#[test]
+fn hub_name_and_namespace_each_allow_up_to_96_ascii_characters() {
+    let (prefix, suffix) = ASR.rsplit_once("demo/ja-asr").unwrap();
+    let limit = "a".repeat(96);
+    let input = format!("{prefix}{limit}/{limit}{suffix}");
+    assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+    for repo in [format!("{limit}x/model"), format!("demo/{limit}x")] {
+        let input = format!("{prefix}{repo}{suffix}");
+        assert_eq!(
+            ManifestPins::default().pin(input.as_bytes()),
+            Err(PinError::InvalidField {
+                section: "source",
+                field: "repo".into(),
+            })
+        );
+    }
+}
