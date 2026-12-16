@@ -1,6 +1,6 @@
 # Decarabia 初版設計案
 
-2026-12-13 · 対象 v0.1 · [現在の実装範囲](../README.md#try-the-current-implementation)
+2026-12-13 · 対象 v0.1 · [現在の実装範囲](../README.md#rust-library)
 
 [初期提案](proposal.md)のうち、単一ユーザーの Linux / Windows PC で、確認したファイル一式を再現し、利用が終わるまで保持する部分を具体化する。初版の設計上の決定事項は第8節にまとめた。
 
