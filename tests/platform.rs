@@ -71,3 +71,30 @@ fn dependency_mismatch_overrides_unknown_and_preserves_all_reasons() {
         ]
     );
 }
+
+#[test]
+fn empty_alternatives_cannot_match_even_when_detection_fails() {
+    let package = "demo/logmel".parse().unwrap();
+    for (os, arch, field) in [
+        (&[][..], &["x86_64"][..], Field::Os),
+        (&["linux"][..], &[][..], Field::Arch),
+    ] {
+        let plan = [Requirements {
+            package: &package,
+            os,
+            arch,
+        }];
+        let report = check(None, None, plan);
+        assert_eq!(report.status(), Status::Incompatible);
+        assert!(report.issues.contains(&Issue {
+            package: &package,
+            field,
+            allowed: &[],
+            actual: None,
+        }));
+        assert_eq!(
+            check(Some("linux"), Some("x86_64"), plan).status(),
+            Status::Incompatible
+        );
+    }
+}

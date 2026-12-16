@@ -41,7 +41,11 @@ pub struct Report<'a> {
 impl Report<'_> {
     /// A known mismatch blocks the plan even if another field is unknown.
     pub fn status(&self) -> Status {
-        if self.issues.iter().any(|issue| issue.actual.is_some()) {
+        if self
+            .issues
+            .iter()
+            .any(|issue| issue.actual.is_some() || issue.allowed.is_empty())
+        {
             Status::Incompatible
         } else if self.issues.is_empty() {
             Status::Compatible
