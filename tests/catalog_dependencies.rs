@@ -41,3 +41,10 @@ fn roles_are_unique_per_parent_even_for_different_targets() {
     let valid = format!("{ASR}\n[[variants]]{other}");
     assert!(ManifestPins::default().pin(valid.as_bytes()).is_ok());
 }
+
+#[test]
+fn dependency_versions_must_be_nonblank_like_project_requirements() {
+    for blank in ["", "  ", "\u{3000}"] {
+        rejects(&ASR.replace("^1.0", blank), "version");
+    }
+}
