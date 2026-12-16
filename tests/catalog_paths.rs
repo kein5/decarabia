@@ -41,3 +41,23 @@ fn each_variant_needs_weights_and_can_have_multiple_shards() {
     let shards = ASR.replace("role = \"config\"", "role = \"weights\"");
     assert!(ManifestPins::default().pin(shards.as_bytes()).is_ok());
 }
+
+#[test]
+fn rejects_pickle_destinations_before_pinning() {
+    for name in ["asr/model.pkl", "model.PiCkLe", ".PKL"] {
+        rejects(&ASR.replace("asr/model.onnx", name), "artifacts", "path");
+    }
+}
+
+#[test]
+fn rejects_pickle_hub_files_even_with_an_onnx_destination() {
+    for name in ["cpu/model.pickle", "model.PkL"] {
+        rejects(&ASR.replace("cpu/model.onnx", name), "source", "file");
+    }
+}
+
+#[test]
+fn only_the_final_extension_identifies_a_pickle_name() {
+    let input = ASR.replace("asr/model.onnx", "archive.pkl/model.pickle.json");
+    assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+}
