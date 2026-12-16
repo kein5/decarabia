@@ -15,6 +15,19 @@ fn rejects(input: &str, section: &'static str, field: &str) {
 }
 
 #[test]
+fn artifact_and_dependency_roles_must_not_be_blank() {
+    for (section, role) in [("artifacts", "config"), ("dependencies", "frontend")] {
+        for blank in ["", "  ", "\u{3000}"] {
+            rejects(
+                &ASR.replace(&format!("role = \"{role}\""), &format!("role = '{blank}'")),
+                section,
+                "role",
+            );
+        }
+    }
+}
+
+#[test]
 fn artifact_size_must_be_a_positive_integer() {
     for size in ["0", "-1", "1.0", "'1'"] {
         rejects(
