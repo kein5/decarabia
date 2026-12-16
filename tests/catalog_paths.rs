@@ -16,7 +16,14 @@ fn rejects(input: &str, section: &'static str, field: &str) {
 
 #[test]
 fn checks_destination_and_hub_file_names_before_pinning() {
-    for bad in ["../model", "/model", "dir//model", "aux.onnx"] {
+    for bad in [
+        "../model",
+        "/model",
+        "dir//model",
+        "aux.onnx",
+        "dir\u{3000}/model",
+        "model\u{a0}",
+    ] {
         rejects(&ASR.replace("asr/config.json", bad), "artifacts", "path");
         rejects(&ASR.replace("cpu/config.json", bad), "source", "file");
     }
