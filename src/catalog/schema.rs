@@ -162,7 +162,7 @@ fn variant(table: &Table) -> Result<(), PinError> {
         "variants",
         &[
             ("id", VariantName),
-            ("format", Text),
+            ("format", NonBlankText),
             ("requirements", Object(requirements)),
             ("artifacts", Objects(artifact)),
         ],
@@ -203,8 +203,8 @@ fn requirements(table: &Table) -> Result<(), PinError> {
         &[
             ("os", Texts),
             ("arch", Texts),
-            ("runtime", Text),
-            ("runtime_version", Text),
+            ("runtime", NonBlankText),
+            ("runtime_version", NonBlankText),
         ],
         &[
             ("estimated_ram_mib", Integer),
