@@ -51,4 +51,4 @@ cog check origin/main..HEAD
 
 ## スキルの出典
 
-[backnotprop/pstack の 94ebba6](https://github.com/backnotprop/pstack/tree/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills) から上記12件と [`poteto-mode`](../skills/poteto-mode/SKILL.md) の計13件を選び、リポジトリ直下の [skills/](../skills/) に配置した。`.agents/skills` と `.claude/skills` はどちらも `../skills` を指す相対シンボリックリンクなので、更新は `skills/` だけで行う。[MIT ライセンスと著作権表示](pstack-LICENSE)は引き続き適用される。
+poteto-modeを含むpstackのスキルを使う作業を始めるたびに、[エージェント用のツール](agent-tools.md)に記載した固定版を取得する。
