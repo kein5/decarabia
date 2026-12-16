@@ -13,6 +13,7 @@ type Section = fn(&Table) -> Result<(), PinError>;
 enum Kind {
     Text,
     NonBlankText,
+    VariantFormat,
     Integer,
     NonNegativeInteger,
     PositiveSize,
@@ -30,6 +31,10 @@ enum Kind {
 }
 
 use Kind::*;
+
+fn is_pickle(format: &str) -> bool {
+    format.eq_ignore_ascii_case("pkl") || format.eq_ignore_ascii_case("pickle")
+}
 
 fn check(
     table: &Table,
@@ -51,6 +56,12 @@ fn check(
             (Text, Value::String(_)) | (Integer, Value::Integer(_)) | (Flag, Value::Boolean(_)) => {
             }
             (NonBlankText, Value::String(text)) if !text.trim().is_empty() => {}
+            (VariantFormat, Value::String(format)) => {
+                let format = format.trim();
+                if format.is_empty() || is_pickle(format) {
+                    return Err(invalid());
+                }
+            }
             (NonNegativeInteger, Value::Integer(n)) if *n >= 0 => {}
             (PositiveSize, Value::Integer(size)) if *size > 0 => {}
             (PackageName, Value::String(id)) if id.parse::<PackageId>().is_ok() => {}
@@ -71,9 +82,7 @@ fn check(
                 if id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {}
             (HttpsUrl, Value::String(url)) if has_https_source_shape(url) => {}
             (ArtifactFile, Value::String(path)) => {
-                if path.rsplit_once('.').is_some_and(|(_, ext)| {
-                    ext.eq_ignore_ascii_case("pkl") || ext.eq_ignore_ascii_case("pickle")
-                }) {
+                if path.rsplit_once('.').is_some_and(|(_, ext)| is_pickle(ext)) {
                     return Err(invalid());
                 }
             }
@@ -166,7 +175,7 @@ fn variant(table: &Table) -> Result<(), PinError> {
         "variants",
         &[
             ("id", VariantName),
-            ("format", NonBlankText),
+            ("format", VariantFormat),
             ("requirements", Object(requirements)),
             ("artifacts", Objects(artifact)),
         ],
