@@ -96,6 +96,31 @@ pub struct Checkpoint<'a> {
 /// Supply only checkpoints matching the selected source and pinned metadata.
 /// Assumes successful resume and local verification. Retries or a full fallback
 /// can increase traffic. Always use `estimate` for disk reservations.
+///
+/// Two destinations share one 10-byte file. The checkpoint covers 4 of
+/// the 7 bytes on disk, so the download resumes at byte offset 4.
+/// The remaining 6 bytes transfer only once. [`estimate`]
+/// still counts space for the full blob and both copies, plus [`RESERVE`].
+///
+/// ```
+/// use decarabia::capacity::{Checkpoint, RESERVE, estimate, estimate_transfer};
+/// use decarabia::integrity::Sha256Digest;
+/// use std::collections::{HashMap, HashSet};
+/// use std::num::NonZeroU64;
+///
+/// let digest = Sha256Digest::from_bytes(b"0123456789");
+/// let files = [(&digest, NonZeroU64::new(10).unwrap()); 2];
+/// let verified = HashSet::new();
+/// let checkpoint = Checkpoint {
+///     committed: 4,
+///     on_disk: 7,
+///     etag: Some(b"\"v1\""),
+/// };
+/// let checkpoints = HashMap::from([(digest.clone(), checkpoint)]);
+///
+/// assert_eq!(estimate_transfer(files, &verified, &checkpoints), Ok(6));
+/// assert_eq!(estimate(files, &verified).unwrap().required, RESERVE + 30);
+/// ```
 pub fn estimate_transfer<'a>(
     files: impl IntoIterator<Item = (&'a Sha256Digest, NonZeroU64)>,
     verified: &HashSet<Sha256Digest>,
