@@ -95,3 +95,21 @@ fn compatibility_fields_must_not_be_blank() {
         }
     }
 }
+
+#[test]
+fn memory_estimates_must_be_nonnegative_integers() {
+    for field in ["estimated_ram_mib", "estimated_vram_mib"] {
+        let manifest =
+            |value: &str| ASR.replace("estimated_ram_mib = 512", &format!("{field} = {value}"));
+        for invalid in ["-1", "0.5", "'1'"] {
+            rejects(&manifest(invalid), "requirements", field);
+        }
+        for valid in ["0", "1"] {
+            assert!(
+                ManifestPins::default()
+                    .pin(manifest(valid).as_bytes())
+                    .is_ok()
+            );
+        }
+    }
+}

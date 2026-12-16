@@ -14,6 +14,7 @@ enum Kind {
     Text,
     NonBlankText,
     Integer,
+    NonNegativeInteger,
     PositiveSize,
     VariantName,
     PackageName,
@@ -49,6 +50,7 @@ fn check(
             (Text, Value::String(_)) | (Integer, Value::Integer(_)) | (Flag, Value::Boolean(_)) => {
             }
             (NonBlankText, Value::String(text)) if !text.trim().is_empty() => {}
+            (NonNegativeInteger, Value::Integer(n)) if *n >= 0 => {}
             (PositiveSize, Value::Integer(size)) if *size > 0 => {}
             (PackageName, Value::String(id)) if id.parse::<PackageId>().is_ok() => {}
             (VariantName, Value::String(id)) if id.parse::<VariantId>().is_ok() => {}
@@ -207,8 +209,8 @@ fn requirements(table: &Table) -> Result<(), PinError> {
             ("runtime_version", NonBlankText),
         ],
         &[
-            ("estimated_ram_mib", Integer),
-            ("estimated_vram_mib", Integer),
+            ("estimated_ram_mib", NonNegativeInteger),
+            ("estimated_vram_mib", NonNegativeInteger),
         ],
     )
 }
