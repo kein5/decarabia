@@ -4,6 +4,7 @@
 use decarabia::{
     catalog::ManifestPins,
     integrity::Sha256Digest,
+    platform::{Runtime, Status, check_format, check_runtime},
     terms::{LicenseTerms, Redistribution, TextError},
 };
 use std::{fs, num::NonZeroU64, path::Path};
@@ -99,5 +100,40 @@ fn demo_verifies_both_license_texts_but_only_asr_requires_acceptance() {
             Err(TextError::DigestMismatch),
             "{name}"
         );
+    }
+}
+
+#[test]
+fn demo_model_and_frontend_share_a_supported_runtime_and_format() {
+    let supported = "1.18.0".parse().unwrap();
+    let unsupported = "2.0.0".parse().unwrap();
+    for name in ["ja-asr", "logmel"] {
+        let manifest = fs::read_to_string(format!("tests/fixtures/demo/catalog/{name}.toml"))
+            .unwrap()
+            .parse::<Table>()
+            .unwrap();
+        let variant = &manifest["variants"][0];
+        let requirements = &variant["requirements"];
+        for (version, format, expected) in [
+            (Some(&supported), "onnx", Status::Compatible),
+            (Some(&unsupported), "onnx", Status::Incompatible),
+            (None, "onnx", Status::Unknown),
+            (None, "gguf", Status::Incompatible),
+        ] {
+            let runtime = Runtime {
+                name: "onnxruntime",
+                version,
+            };
+            let status = Status::overall([
+                check_runtime(
+                    requirements["runtime"].as_str().unwrap(),
+                    requirements["runtime_version"].as_str().unwrap(),
+                    Some(runtime),
+                )
+                .unwrap(),
+                check_format(variant["format"].as_str().unwrap(), Some(&[format])),
+            ]);
+            assert_eq!(status, expected, "{name} {version:?} {format}");
+        }
     }
 }
