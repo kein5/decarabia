@@ -1,5 +1,5 @@
 //! Check the target OS and architecture across selected packages or check
-//! one runtime version. Callers check the runtime name and format separately.
+//! a runtime's name and version. Callers check the runtime format separately.
 
 use crate::manifest::{PackageId, PackageVersion};
 use crate::resolve::{self, InvalidComparison};
@@ -23,6 +23,28 @@ pub enum Status {
     Compatible,
     Unknown,
     Incompatible,
+}
+
+/// A detected runtime whose version may be unknown.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Runtime<'a> {
+    pub name: &'a str,
+    pub version: Option<&'a PackageVersion>,
+}
+
+/// Runtime names must match exactly, including case. A missing runtime returns
+/// [`Status::Unknown`]. Invalid version comparisons always return an error.
+pub fn check_runtime(
+    required_name: &str,
+    required_version: &str,
+    actual: Option<Runtime<'_>>,
+) -> Result<Status, InvalidComparison> {
+    let status =
+        check_runtime_version(required_version, actual.and_then(|runtime| runtime.version))?;
+    if actual.is_some_and(|runtime| runtime.name != required_name) {
+        return Ok(Status::Incompatible);
+    }
+    Ok(status)
 }
 
 /// Check whether the runtime version satisfies every comparison in `required`.

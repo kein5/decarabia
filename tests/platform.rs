@@ -139,3 +139,33 @@ fn unknown_runtime_version_does_not_hide_invalid_requirements() {
         Err(InvalidComparison(1))
     );
 }
+
+#[test]
+fn runtime_identity_matters_even_when_the_version_is_unknown() {
+    use Status::{Compatible, Incompatible, Unknown};
+    use decarabia::platform::{Runtime, check_runtime};
+
+    let supported = "1.18.0".parse().unwrap();
+    let too_old = "1.17.0".parse().unwrap();
+    let check = |actual| check_runtime("onnxruntime", ">=1.18.0", actual);
+    assert_eq!(check(None), Ok(Unknown));
+    for (name, version, expected) in [
+        ("onnxruntime", Some(&supported), Compatible),
+        ("onnxruntime", Some(&too_old), Incompatible),
+        ("onnxruntime", None, Unknown),
+        ("ONNXRuntime", Some(&supported), Incompatible),
+        ("other", None, Incompatible),
+    ] {
+        assert_eq!(check(Some(Runtime { name, version })), Ok(expected));
+    }
+    let other = Runtime {
+        name: "other",
+        version: None,
+    };
+    for actual in [None, Some(other)] {
+        assert_eq!(
+            check_runtime("onnxruntime", "<bad", actual),
+            Err(InvalidComparison(0))
+        );
+    }
+}
