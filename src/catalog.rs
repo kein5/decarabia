@@ -4,9 +4,27 @@ mod schema;
 
 use crate::{
     integrity::Sha256Digest,
-    manifest::{PackageId, PackageVersion},
+    manifest::{PackageId, PackageVersion, RelativeFile},
 };
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, error::Error, fmt};
+
+/// Supply all entries in one validated snapshot. Keep [`ManifestPins`] separate
+/// to track manifests across imports.
+///
+/// In path order, SHA-256 hashes each original UTF-8 path followed by its
+/// digest in lowercase ASCII hex. Each field starts with its byte length
+/// encoded as a big-endian `u64`.
+pub fn snapshot_id(entries: &BTreeMap<RelativeFile, Sha256Digest>) -> Sha256Digest {
+    let mut hash = Sha256::new();
+    for (path, digest) in entries {
+        for field in [path.to_string(), digest.to_string()] {
+            hash.update((field.len() as u64).to_be_bytes());
+            hash.update(field.as_bytes());
+        }
+    }
+    Sha256Digest::from_hash(hash.finalize())
+}
 
 /// In-memory pins across imports. Keep the same index when comparing snapshots.
 #[derive(Debug, Default)]
