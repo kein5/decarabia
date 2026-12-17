@@ -103,6 +103,32 @@ fn pin_batch_rejects_conflicts_within_the_batch_or_with_existing_pins() {
 }
 
 #[test]
+fn pinned_releases_pair_each_version_with_its_original_digest_in_numeric_order() {
+    let mut pins = ManifestPins::default();
+    let id = "demo/ja-asr".parse().unwrap();
+    assert_eq!(pins.pinned_releases(&id).next(), None);
+
+    let middle = ASR.replace("1.2.0", "1.9.0");
+    let newer = ASR.replace("1.2.0", "1.10.0");
+    let other = ASR.replace("demo/ja-asr", "demo/other");
+    for input in [newer.as_str(), &other, ASR, &middle, ASR] {
+        pins.pin(input.as_bytes()).unwrap();
+    }
+
+    let mut releases = pins.pinned_releases(&id);
+    for (release, version, source) in [
+        (releases.next(), "1.2.0", ASR),
+        (releases.next_back(), "1.10.0", &newer),
+        (releases.next(), "1.9.0", &middle),
+    ] {
+        let (actual, digest) = release.unwrap();
+        assert_eq!(actual.to_string(), version);
+        assert_eq!(digest, &Sha256Digest::from_bytes(source.as_bytes()));
+    }
+    assert_eq!(releases.next(), None);
+}
+
+#[test]
 fn invalid_input_does_not_claim_the_release() {
     let mut pins = ManifestPins::default();
     for (input, error) in [

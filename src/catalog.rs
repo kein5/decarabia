@@ -137,4 +137,13 @@ impl ManifestPins {
     pub fn get(&self, id: &PackageId, version: &PackageVersion) -> Option<&Sha256Digest> {
         self.0.get(id)?.get(version)
     }
+
+    /// Iterate over this package's pins across all imports in ascending version order.
+    /// A pin does not imply the release is available in the current snapshot.
+    pub fn pinned_releases(
+        &self,
+        id: &PackageId,
+    ) -> impl DoubleEndedIterator<Item = (&PackageVersion, &Sha256Digest)> {
+        self.0.get(id).into_iter().flatten()
+    }
 }
