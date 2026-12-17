@@ -4,7 +4,7 @@ use crate::{
     integrity::Sha256Digest,
     manifest::{PackageId, VariantId},
 };
-use std::{error::Error, fmt};
+use std::{collections::BTreeMap, error::Error, fmt};
 use toml::Value;
 
 #[derive(Debug, Eq, PartialEq)]
@@ -12,6 +12,17 @@ pub struct Project {
     pub id: String,
     pub requirements: Vec<Requirement>,
     pub request_sha256: Sha256Digest,
+}
+
+impl Project {
+    /// Group requirements by package ID, preserving declaration order within each group.
+    pub fn requirements_by_id(&self) -> BTreeMap<&PackageId, Vec<&Requirement>> {
+        let mut groups = BTreeMap::<_, Vec<_>>::new();
+        for requirement in &self.requirements {
+            groups.entry(&requirement.id).or_default().push(requirement);
+        }
+        groups
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
