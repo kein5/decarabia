@@ -1,7 +1,8 @@
-//! Check target OS and architecture across the selected packages.
-//! Format and runtime compatibility must be checked separately.
+//! Check the target OS and architecture across selected packages or check
+//! one runtime version. Callers check the runtime name and format separately.
 
-use crate::manifest::PackageId;
+use crate::manifest::{PackageId, PackageVersion};
+use crate::resolve::{self, InvalidComparison};
 
 /// The platform lists of one selected variant.
 #[derive(Clone, Copy, Debug)]
@@ -22,6 +23,20 @@ pub enum Status {
     Compatible,
     Unknown,
     Incompatible,
+}
+
+/// Check whether the runtime version satisfies every comparison in `required`.
+/// Invalid comparisons return an error even when the version is unknown.
+pub fn check_runtime_version(
+    required: &str,
+    actual: Option<&PackageVersion>,
+) -> Result<Status, InvalidComparison> {
+    let constraints = resolve::parse_comparisons(required)?;
+    Ok(match actual {
+        None => Status::Unknown,
+        Some(version) if constraints.iter().all(|c| c.matches(version)) => Status::Compatible,
+        Some(_) => Status::Incompatible,
+    })
 }
 
 /// A missing actual value means detection was inconclusive.
