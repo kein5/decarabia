@@ -162,7 +162,25 @@ impl fmt::Display for InvalidRequirementVersion {
 
 impl Error for InvalidRequirementVersion {}
 
+/// Version bounds in declaration order for each package and variant.
+pub type TargetConstraints<'a> =
+    std::collections::BTreeMap<(&'a PackageId, &'a VariantId), Vec<super::Constraint>>;
+
 impl Project {
+    /// Group repeated requirements by target. Check variant conflicts separately.
+    pub fn constraints_by_target(
+        &self,
+    ) -> Result<TargetConstraints<'_>, InvalidRequirementVersion> {
+        let mut targets = TargetConstraints::new();
+        for (requirement, bounds) in self.requirements.iter().zip(self.version_constraints()?) {
+            targets
+                .entry((&requirement.id, &requirement.variant))
+                .or_default()
+                .extend(bounds);
+        }
+        Ok(targets)
+    }
+
     /// Parse one group of version constraints per requirement declaration in input order.
     pub fn version_constraints(
         &self,
