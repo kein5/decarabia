@@ -127,6 +127,7 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
     }
     unique_keys(variants, "variants", "id")?;
     let mut sizes = HashMap::new();
+    let mut hub_digests = HashMap::new();
     for variant in variants {
         if let Some(edges) = variant.get("dependencies").and_then(Value::as_array) {
             unique_keys(edges, "dependencies", "role")?;
@@ -142,6 +143,18 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
                     section: "artifacts",
                     field: "size".into(),
                 });
+            }
+            let source = &artifact["source"];
+            if let Some(repo) = source.get("repo").and_then(Value::as_str) {
+                let revision = source["revision"].as_str().expect("validated revision");
+                let file = source["file"].as_str().expect("validated file");
+                let key = (repo, revision.to_ascii_lowercase(), file);
+                if *hub_digests.entry(key).or_insert(digest) != digest {
+                    return Err(PinError::InvalidField {
+                        section: "artifacts",
+                        field: "sha256".into(),
+                    });
+                }
             }
         }
     }
