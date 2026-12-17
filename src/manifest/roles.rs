@@ -7,6 +7,7 @@ pub struct ArtifactRoles<'a>(HashMap<&'a str, Vec<&'a RelativeFile>>);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RoleError {
+    BlankRole,
     MissingWeights,
     DuplicatePath,
     MissingRole,
@@ -16,6 +17,7 @@ pub enum RoleError {
 impl fmt::Display for RoleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::BlankRole => "artifact role must not be blank",
             Self::MissingWeights => "a variant needs at least one weights artifact",
             Self::DuplicatePath => "conflicting artifact destinations",
             Self::MissingRole => "no artifact has the requested role",
@@ -34,6 +36,9 @@ impl<'a> ArtifactRoles<'a> {
         let mut roles = HashMap::<_, Vec<_>>::new();
         let mut destinations = Vec::new();
         for (role, path) in files {
+            if role.trim().is_empty() {
+                return Err(RoleError::BlankRole);
+            }
             // A trailing slash makes a prefix match end on a component boundary.
             let mut key = path.collision_key();
             key.push('/');

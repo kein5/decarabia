@@ -73,6 +73,6 @@ fn blank_roles_are_invalid_even_when_weights_are_present() {
     let config = "config.json".parse().unwrap();
     for blank in ["", "  ", "\u{3000}"] {
         let result = ArtifactRoles::new([("weights", &weights), (blank, &config)]);
-        assert!(result.is_err(), "{blank:?}");
+        assert_eq!(result.unwrap_err(), RoleError::BlankRole, "{blank:?}");
     }
 }
