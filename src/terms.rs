@@ -92,15 +92,17 @@ pub struct ConsentKey {
     pub terms: LicenseTerms,
 }
 
-/// Return unmet explicit approvals in plan order, including file-specific terms.
+/// Return each unmet explicit approval once, in order of first occurrence.
 /// Supply verified terms for all packages and files and only explicit approvals.
 /// Update diff confirmation and checking the plan has not changed are separate.
 pub fn missing_approvals<'a>(
     plan: &'a [ConsentKey],
     approved: &HashSet<ConsentKey>,
 ) -> Vec<&'a ConsentKey> {
+    let mut seen = HashSet::new();
     plan.iter()
         .filter(|item| item.terms.requires_acceptance && !approved.contains(*item))
+        .filter(|item| seen.insert(*item))
         .collect()
 }
 
