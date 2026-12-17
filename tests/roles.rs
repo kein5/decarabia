@@ -66,3 +66,13 @@ fn shared_directories_and_prefixes_preserve_original_names() {
     let roles = ArtifactRoles::new(paths.iter().map(|p| ("weights", p))).unwrap();
     assert_eq!(roles.paths("weights"), paths.each_ref());
 }
+
+#[test]
+fn blank_roles_are_invalid_even_when_weights_are_present() {
+    let weights = "model.onnx".parse().unwrap();
+    let config = "config.json".parse().unwrap();
+    for blank in ["", "  ", "\u{3000}"] {
+        let result = ArtifactRoles::new([("weights", &weights), (blank, &config)]);
+        assert!(result.is_err(), "{blank:?}");
+    }
+}
