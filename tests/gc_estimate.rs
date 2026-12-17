@@ -10,6 +10,13 @@ fn releasing_a_generation_keeps_shared_blobs_and_live_views() {
     let old = Sha256Digest::from_bytes(b"old");
     let nodes = HashMap::from([
         (
+            "pending",
+            Node {
+                files: vec![],
+                dependencies: vec!["frontend"],
+            },
+        ),
+        (
             "previous",
             Node {
                 files: vec![old.clone(), shared.clone()],
@@ -51,6 +58,29 @@ fn releasing_a_generation_keeps_shared_blobs_and_live_views() {
         estimate_gc(&nodes, &[active], &views, &blobs),
         Ok(GcEstimate {
             view_bytes: 9,
+            blob_bytes: 3
+        })
+    );
+    let job = Root {
+        kind: Kind::Job,
+        target: "pending",
+        ..active
+    };
+    let pin = Root {
+        kind: Kind::Pin,
+        ..lease
+    };
+    assert_eq!(
+        estimate_gc(&nodes, &[pin, job], &views, &blobs),
+        Ok(GcEstimate {
+            view_bytes: 6,
+            blob_bytes: 0
+        })
+    );
+    assert_eq!(
+        estimate_gc(&nodes, &[job], &views, &blobs),
+        Ok(GcEstimate {
+            view_bytes: 15,
             blob_bytes: 3
         })
     );
