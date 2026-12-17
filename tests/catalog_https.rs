@@ -62,3 +62,30 @@ fn https_sources_allow_ports_and_at_signs_outside_the_authority() {
         );
     }
 }
+
+#[test]
+fn package_and_file_license_urls_require_https_without_userinfo() {
+    let (_, rest) = LOGMEL.split_once("[license]").unwrap();
+    let (license, _) = rest.split_once("[[variants]]").unwrap();
+    for url in [
+        "http://example.org/LICENSE",
+        "https://user@example.org/LICENSE",
+        "LICENSE",
+    ] {
+        let invalid = license.replace("https://example.org/logmel/LICENSE", url);
+        for input in [
+            LOGMEL.replace(license, &invalid),
+            format!("{LOGMEL}\n[variants.artifacts.license]{invalid}"),
+        ] {
+            let mut pins = ManifestPins::default();
+            assert_eq!(
+                pins.pin(input.as_bytes()),
+                Err(PinError::InvalidField {
+                    section: "license",
+                    field: "url".into(),
+                })
+            );
+            assert!(pins.pin(LOGMEL.as_bytes()).is_ok());
+        }
+    }
+}
