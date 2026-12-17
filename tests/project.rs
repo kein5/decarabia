@@ -70,3 +70,33 @@ fn rejects_malformed_project_headers() {
         Err(InvalidRequirements)
     );
 }
+
+#[test]
+fn reports_unknown_keys_without_echoing_their_values() {
+    for (input, location) in [
+        (format!("extra = 'unused'\n{INPUT}"), "root"),
+        (
+            INPUT.replace("[project]", "[project]\nextra = 'unused'"),
+            "project",
+        ),
+        (format!("{INPUT}extra = 'unused'\n"), "requirements[1]"),
+    ] {
+        let error = parse(input.as_bytes()).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("unknown field {location}.\"extra\"")
+        );
+    }
+}
+
+#[test]
+fn rejects_misspelled_requirement_sections_instead_of_skipping_them() {
+    let input = format!("{INPUT}\n[[requirement]]\nid = 'demo/logmel'\n");
+    assert_eq!(
+        parse(input.as_bytes()),
+        Err(UnknownField {
+            location: "root".into(),
+            key: "requirement".into(),
+        })
+    );
+}
