@@ -2,7 +2,7 @@ use decarabia::{
     integrity::{CopyStatus::*, Sha256Digest},
     repair::{BlobAction::*, ReadError, plan},
 };
-use std::{io::ErrorKind, num::NonZeroU64};
+use std::{error::Error, io::ErrorKind, num::NonZeroU64};
 
 #[test]
 fn one_byte_damage_uses_the_other_verified_copy() {
@@ -65,5 +65,19 @@ fn read_failures_cannot_authorize_replacement() {
     assert_eq!(
         plan(&pin, Mismatch, &[Verified, Unreadable(denied)], false),
         Err(ReadError::View(1, denied))
+    );
+}
+
+#[test]
+fn repair_errors_identify_the_unreadable_copy_and_cause() {
+    let denied = ErrorKind::PermissionDenied;
+    let interrupted = ErrorKind::Interrupted;
+    let blob: Box<dyn Error> = ReadError::Blob(denied).into();
+    let view: Box<dyn Error> = ReadError::View(1, interrupted).into();
+
+    assert_eq!(blob.to_string(), format!("cannot read blob: {denied}"));
+    assert_eq!(
+        view.to_string(),
+        format!("cannot read view 1: {interrupted}")
     );
 }
