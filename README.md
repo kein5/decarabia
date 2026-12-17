@@ -51,7 +51,7 @@ cargo run --locked --bin deca -- --version
 | [`decarabia::platform`](src/platform.rs) | Check OS and CPU architecture requirements for selected packages and their dependencies. See which requirements fail or lack detection data. |
 | [`decarabia::integrity`](src/integrity.rs) | Use `Sha256Digest` to check a byte stream against a pinned SHA-256 digest and a positive file size. |
 | [`decarabia::repair`](src/repair.rs) | Plan repairs using verified local copies. If none are available offline, identify the missing digest. |
-| [`decarabia::store`](src/store.rs) | Call `root()` to locate the per-user store without creating it. Compute paths for stored files and license text. |
+| [`decarabia::store`](src/store.rs) | Call `root()` to locate the per-user store without creating it. Compute paths for blobs, license text, and manifests in a catalog snapshot. |
 | [`decarabia::capacity`](src/capacity.rs) | Estimate the bytes left to download after a restart or resume. Calculate disk space separately for missing files, app copies, and a reserve. |
 | [`decarabia::resume`](src/resume.rs) | Decide whether to restart a download, resume from a checkpoint, or verify the file on disk. |
 | [`decarabia::terms`](src/terms.rs) | Find missing approvals for a plan by matching the user, release, variant, scope, and license terms. |

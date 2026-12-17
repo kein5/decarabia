@@ -1,6 +1,6 @@
 use decarabia::{
     integrity::Sha256Digest,
-    store::{blob_path, terms_path},
+    store::{blob_path, manifest_path, terms_path},
 };
 use std::path::Path;
 
@@ -19,4 +19,21 @@ fn content_paths_keep_full_digest_and_separate_terms_from_blobs() {
     );
     let other = format!("0a{}", "c".repeat(62)).parse().unwrap();
     assert_ne!(blob_path(root, &digest), blob_path(root, &other));
+}
+
+#[test]
+fn manifest_paths_preserve_catalog_layout_within_each_snapshot() {
+    let root = Path::new("custom/store");
+    let path = "音声/ja-asr.toml".parse().unwrap();
+    for suffix in ["a", "b"] {
+        let hex = format!("{}{suffix}", "1".repeat(63));
+        let snapshot = hex.parse().unwrap();
+        assert_eq!(
+            manifest_path(root, &snapshot, &path),
+            root.join("catalog")
+                .join(hex)
+                .join("音声")
+                .join("ja-asr.toml")
+        );
+    }
 }
