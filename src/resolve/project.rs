@@ -140,3 +140,44 @@ pub fn parse(bytes: &[u8]) -> Result<Project, ProjectError> {
         request_sha256: Sha256Digest::from_bytes(bytes),
     })
 }
+
+/// The first invalid version comparison in declaration order.
+#[derive(Debug, Eq, PartialEq)]
+pub struct InvalidRequirementVersion {
+    /// Zero-based index in the project's requirements.
+    pub requirement: usize,
+    /// Zero-based index in the requirement's comma-separated version expression.
+    pub comparison: usize,
+}
+
+impl fmt::Display for InvalidRequirementVersion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "invalid comparison at index {} in requirements[{}].version",
+            self.comparison, self.requirement
+        )
+    }
+}
+
+impl Error for InvalidRequirementVersion {}
+
+impl Project {
+    /// Parse one group of version constraints per requirement declaration in input order.
+    pub fn version_constraints(
+        &self,
+    ) -> Result<Vec<Vec<super::Constraint>>, InvalidRequirementVersion> {
+        self.requirements
+            .iter()
+            .enumerate()
+            .map(|(requirement, entry)| {
+                super::parse_comparisons(&entry.version).map_err(|invalid| {
+                    InvalidRequirementVersion {
+                        requirement,
+                        comparison: invalid.0,
+                    }
+                })
+            })
+            .collect()
+    }
+}
