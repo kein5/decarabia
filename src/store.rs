@@ -2,7 +2,7 @@
 
 pub mod references;
 
-use crate::integrity::Sha256Digest;
+use crate::{integrity::Sha256Digest, manifest::RelativeFile};
 use std::{
     env,
     ffi::OsString,
@@ -26,6 +26,13 @@ pub fn blob_path(root: &Path, digest: &Sha256Digest) -> PathBuf {
 /// Compute the separate destination for verified license text.
 pub fn terms_path(root: &Path, digest: &Sha256Digest) -> PathBuf {
     root.join("terms").join("sha256").join(digest.to_string())
+}
+
+/// Compute the manifest path within a catalog snapshot without accessing the filesystem.
+pub fn manifest_path(root: &Path, snapshot: &Sha256Digest, path: &RelativeFile) -> PathBuf {
+    root.join("catalog")
+        .join(snapshot.to_string())
+        .join(path.to_string())
 }
 
 /// Copy a local source into a fresh private staging file and verify it on disk.
