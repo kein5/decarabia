@@ -52,7 +52,7 @@ impl Sha256Digest {
         Self::from_hash(Sha256::digest(bytes))
     }
 
-    fn from_hash(hash: sha2::digest::Output<Sha256>) -> Self {
+    pub(crate) fn from_hash(hash: sha2::digest::Output<Sha256>) -> Self {
         let mut hex = String::with_capacity(64);
         for byte in hash {
             write!(hex, "{byte:02x}").expect("writing to a String cannot fail");
