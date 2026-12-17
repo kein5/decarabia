@@ -10,6 +10,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Compute the SQLite path without opening or creating the database.
+pub fn database_path(root: &Path) -> PathBuf {
+    root.join("db.sqlite3")
+}
+
 /// Resolve the configured store root. An explicit override must be absolute.
 /// The caller must still check filesystem locality and permissions before use.
 pub fn root() -> io::Result<PathBuf> {
