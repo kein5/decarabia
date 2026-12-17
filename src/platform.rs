@@ -38,20 +38,31 @@ pub struct Report<'a> {
     pub issues: Vec<Issue<'a>>,
 }
 
+impl Status {
+    /// Incompatible takes precedence over unknown. Empty input is compatible.
+    pub fn overall(checks: impl IntoIterator<Item = Self>) -> Self {
+        let mut result = Self::Compatible;
+        for check in checks {
+            match check {
+                Self::Incompatible => return Self::Incompatible,
+                Self::Unknown => result = Self::Unknown,
+                Self::Compatible => {}
+            }
+        }
+        result
+    }
+}
+
 impl Report<'_> {
     /// A known mismatch blocks the plan even if another field is unknown.
     pub fn status(&self) -> Status {
-        if self
-            .issues
-            .iter()
-            .any(|issue| issue.actual.is_some() || issue.allowed.is_empty())
-        {
-            Status::Incompatible
-        } else if self.issues.is_empty() {
-            Status::Compatible
-        } else {
-            Status::Unknown
-        }
+        Status::overall(self.issues.iter().map(|issue| {
+            if issue.actual.is_some() || issue.allowed.is_empty() {
+                Status::Incompatible
+            } else {
+                Status::Unknown
+            }
+        }))
     }
 }
 

@@ -26,6 +26,21 @@ fn each_field_accepts_alternatives_but_both_must_match() {
 }
 
 #[test]
+fn overall_compatibility_prioritizes_mismatches_regardless_of_order() {
+    use Status::{Compatible, Incompatible, Unknown};
+
+    assert_eq!(Status::overall([]), Compatible);
+    assert_eq!(Status::overall([Compatible, Compatible]), Compatible);
+    for (checks, expected) in [
+        ([Unknown, Compatible, Compatible], Unknown),
+        ([Unknown, Compatible, Incompatible], Incompatible),
+    ] {
+        assert_eq!(Status::overall(checks), expected);
+        assert_eq!(Status::overall(checks.into_iter().rev()), expected);
+    }
+}
+
+#[test]
 fn dependency_mismatch_overrides_unknown_and_preserves_all_reasons() {
     let root = "demo/ja-asr".parse().unwrap();
     let dependency = "demo/logmel".parse().unwrap();
