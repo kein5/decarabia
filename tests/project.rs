@@ -37,6 +37,28 @@ fn preserves_repeated_constraints_and_hashes_exact_project_bytes() {
 }
 
 #[test]
+fn groups_interleaved_requests_by_package_without_losing_constraints() {
+    let input = br#"schema_version = 1
+project.id = "app"
+requirements = [
+    { id = "demo/tts", version = "^1.0", variant = "cpu" },
+    { id = "demo/asr", version = "2.0.0", variant = "cpu" },
+    { id = "demo/tts", version = "<1.3.0", variant = "gpu" },
+]
+"#;
+    let project = parse(input).unwrap();
+    let groups = project.requirements_by_id();
+    let requests = &project.requirements;
+    assert_eq!(
+        groups.into_iter().collect::<Vec<_>>(),
+        [
+            (&requests[1].id, vec![&requests[1]]),
+            (&requests[0].id, vec![&requests[0], &requests[2]]),
+        ]
+    );
+}
+
+#[test]
 fn reports_the_failing_requirement_without_inventing_a_variant() {
     let (prefix, _) = INPUT.rsplit_once("[[requirements]]").unwrap();
     for (field, entry) in [
