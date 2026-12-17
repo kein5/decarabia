@@ -50,6 +50,33 @@ fn verifies_raw_bytes_and_stops_at_first_excess_byte() {
 }
 
 #[test]
+fn interrupted_reads_preserve_progress_and_do_not_hide_excess_bytes() {
+    struct InterruptOnce(bool);
+    impl Read for InterruptOnce {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            if std::mem::take(&mut self.0) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            Ok(0)
+        }
+    }
+
+    let digest = ABC.parse::<Sha256Digest>().unwrap();
+    let size = NonZeroU64::new(3).unwrap();
+    for (tail, expected, unread) in [("", true, ""), ("xy", false, "y")] {
+        let mut extra = tail.as_bytes();
+        let input = b"a"
+            .as_slice()
+            .chain(InterruptOnce(true))
+            .chain(b"bc".as_slice())
+            .chain(InterruptOnce(true))
+            .chain(&mut extra);
+        assert_eq!(digest.verify_artifact(input, size).unwrap(), expected);
+        assert_eq!(extra, unread.as_bytes());
+    }
+}
+
+#[test]
 fn read_error_after_matching_prefix_is_not_eof() {
     struct Broken;
     impl Read for Broken {
