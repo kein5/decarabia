@@ -32,6 +32,18 @@ fn one_byte_damage_uses_the_other_verified_copy() {
 }
 
 #[test]
+fn offline_repair_prefers_the_verified_blob_and_restores_a_missing_one() {
+    let pin = Sha256Digest::from_bytes(b"abc");
+    let views = [Mismatch, Verified, Missing];
+    for (blob, action) in [(Verified, Keep), (Missing, CopyView(1))] {
+        let repair = plan(&pin, blob, &views, true).unwrap();
+        assert_eq!(repair.blob, action);
+        assert!(!repair.quarantine_blob);
+        assert_eq!(repair.rebuild_views, [0, 2]);
+    }
+}
+
+#[test]
 fn no_local_source_reports_the_digest_offline_and_only_quarantines_corruption() {
     let pin = Sha256Digest::from_bytes(b"abc");
     for blob in [Missing, Mismatch] {
