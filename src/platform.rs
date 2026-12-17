@@ -88,3 +88,46 @@ pub fn check<'a>(
     }
     Report { issues }
 }
+
+/// Estimated or available memory in MiB. Each unknown value is `None`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryMiB {
+    pub ram: Option<u64>,
+    pub vram: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MemoryKind {
+    Ram,
+    Vram,
+}
+
+/// An advisory shortfall for one variant. It does not affect [`Status`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryWarning {
+    pub kind: MemoryKind,
+    pub estimated_mib: u64,
+    pub available_mib: u64,
+}
+
+impl MemoryMiB {
+    /// Report known estimates that exceed available memory, RAM first.
+    pub fn warnings(self, available: Self) -> Vec<MemoryWarning> {
+        let mut warnings = Vec::new();
+        for (kind, estimate, capacity) in [
+            (MemoryKind::Ram, self.ram, available.ram),
+            (MemoryKind::Vram, self.vram, available.vram),
+        ] {
+            if let (Some(estimated_mib), Some(available_mib)) = (estimate, capacity)
+                && estimated_mib > available_mib
+            {
+                warnings.push(MemoryWarning {
+                    kind,
+                    estimated_mib,
+                    available_mib,
+                });
+            }
+        }
+        warnings
+    }
+}
