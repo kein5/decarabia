@@ -28,3 +28,33 @@ fn invalid_invocations_report_input_error() {
         assert!(!output.stderr.is_empty());
     }
 }
+
+fn broken_pipe() -> std::io::PipeWriter {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    writer
+}
+
+#[test]
+fn closed_stdout_reports_failure_without_panicking() {
+    for flag in ["--help", "--version"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_deca"))
+            .arg(flag)
+            .stdout(broken_pipe())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn closed_stderr_preserves_the_input_error_status() {
+    let output = Command::new(env!("CARGO_BIN_EXE_deca"))
+        .arg("unknown")
+        .stderr(broken_pipe())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+}
