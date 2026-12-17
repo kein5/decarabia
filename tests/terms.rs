@@ -56,7 +56,7 @@ fn file_and_parent_approvals_remain_independent_of_optional_dependency_terms() {
         scope: Scope::File("asr/model.onnx".parse().unwrap()),
         ..asr()
     };
-    let plan = [asr(), dependency, file.clone()];
+    let plan = [asr(), dependency, file.clone(), asr(), file.clone()];
     assert_eq!(
         missing_approvals(&plan, &HashSet::new()),
         [&plan[0], &plan[2]]
