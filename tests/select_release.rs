@@ -18,6 +18,8 @@ fn parsed_comparisons_include_or_exclude_releases_at_each_bound() {
     for (expression, expected) in [
         ("=1.9.0", Some("1.9.0")),
         ("=1.9.1", None),
+        ("^1.0", Some("1.10.0")),
+        ("^1.0, <1.10.0", Some("1.9.0")),
         (" >= 1.10.0 , < 2.0.0 ", Some("1.10.0")),
         (">1.10.0,<2.0.0", None),
         (">1.9.0,<=1.10.0", Some("1.10.0")),
@@ -33,6 +35,29 @@ fn parsed_comparisons_include_or_exclude_releases_at_each_bound() {
 }
 
 #[test]
+fn caret_ranges_include_the_minimum_and_exclude_the_next_incompatible_version() {
+    for (expression, minimum, limit) in [
+        ("^1.9.0", "1.9.0", "2.0.0"),
+        ("^0", "0.0.0", "1.0.0"),
+        ("^0.0", "0.0.0", "0.1.0"),
+        ("^0.0.0", "0.0.0", "0.0.1"),
+        ("^0.2.3", "0.2.3", "0.3.0"),
+        ("^ 0.0.19", "0.0.19", "0.0.20"),
+        (
+            "^99999999999999999999",
+            "99999999999999999999.0.0",
+            "100000000000000000000.0.0",
+        ),
+    ] {
+        assert_eq!(
+            parse_comparisons(expression),
+            Ok(vec![AtLeast(version(minimum)), Less(version(limit))]),
+            "{expression:?}"
+        );
+    }
+}
+
+#[test]
 fn reports_the_zero_based_index_of_the_first_invalid_comparison() {
     for (expression, index) in [
         ("", 0),
@@ -40,8 +65,14 @@ fn reports_the_zero_based_index_of_the_first_invalid_comparison() {
         (">1.0.0, ,<2.0.0", 1),
         (">1.0.0,<2.0.0,", 2),
         ("1.9.0", 0),
-        ("^1.9.0", 0),
-        ("^1.0", 0),
+        ("^", 0),
+        ("^1.", 0),
+        ("^1..2", 0),
+        ("^1.2.3.4", 0),
+        ("^1.0, ^0.01", 1),
+        ("^1.*", 0),
+        ("^1.0.0-alpha", 0),
+        ("^1.0.0+build", 0),
         ("<=", 0),
         (">=1.9", 0),
         (">1.0.0,==1.9.0,<2", 1),

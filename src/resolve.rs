@@ -1,6 +1,6 @@
 //! Select releases and validate required dependencies before locking.
 
-use crate::manifest::{PackageId, PackageVersion};
+use crate::manifest::{InvalidVersion, PackageId, PackageVersion};
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     error::Error,
@@ -117,19 +117,30 @@ impl fmt::Display for InvalidComparison {
 
 impl Error for InvalidComparison {}
 
-/// Parse comma-separated comparisons in input order. Each entry requires
-/// `=`, `>`, `>=`, `<`, or `<=` followed by a stable [`PackageVersion`].
+/// Parse comma-separated comparisons in input order. The operators
+/// `=`, `>`, `>=`, `<`, and `<=` require a full stable [`PackageVersion`].
 /// Whitespace may surround each entry and follow the operator.
-/// Shorthand such as `^1.0` and bare versions are not supported.
+/// Bare versions are unsupported.
+///
+/// A caret accepts one to three components. The inclusive lower bound fills
+/// missing components with zeros. The exclusive upper bound increments the
+/// first nonzero component, or the last supplied component if all are zero,
+/// and resets later components to zero. For example, `^0.0` means
+/// `>=0.0.0, <0.1.0`.
 pub fn parse_comparisons(expression: &str) -> Result<Vec<Constraint>, InvalidComparison> {
     let mut constraints = Vec::new();
     for (index, entry) in expression.split(',').enumerate() {
         let entry = entry.trim();
         let end = entry
-            .find(|c| !matches!(c, '=' | '>' | '<'))
+            .find(|c| !matches!(c, '=' | '>' | '<' | '^'))
             .ok_or(InvalidComparison(index))?;
         let (operator, version) = entry.split_at(end);
+        let version = version.trim_start();
         let comparison = match operator {
+            "^" => {
+                constraints.extend(caret_bounds(version).map_err(|_| InvalidComparison(index))?);
+                continue;
+            }
             "=" => Constraint::Exact,
             ">" => Constraint::Greater,
             ">=" => Constraint::AtLeast,
@@ -137,13 +148,36 @@ pub fn parse_comparisons(expression: &str) -> Result<Vec<Constraint>, InvalidCom
             "<=" => Constraint::AtMost,
             _ => return Err(InvalidComparison(index)),
         };
-        let version = version
-            .trim_start()
-            .parse()
-            .map_err(|_| InvalidComparison(index))?;
+        let version = version.parse().map_err(|_| InvalidComparison(index))?;
         constraints.push(comparison(version));
     }
     Ok(constraints)
+}
+
+fn caret_bounds(version: &str) -> Result<[Constraint; 2], InvalidVersion> {
+    let mut parts = ["0"; 3];
+    let mut last = 0;
+    for (index, part) in version.split('.').enumerate() {
+        *parts.get_mut(index).ok_or(InvalidVersion)? = part;
+        last = index;
+    }
+    let lower = parts.join(".").parse()?;
+    let bump = parts.iter().position(|&part| part != "0").unwrap_or(last);
+
+    let next = increment_decimal(parts[bump]);
+    parts[bump] = &next;
+    parts[bump + 1..].fill("0");
+    let upper = parts.join(".").parse()?;
+    Ok([Constraint::AtLeast(lower), Constraint::Less(upper)])
+}
+
+fn increment_decimal(digits: &str) -> String {
+    let mut next = digits.trim_end_matches('9').to_owned();
+    let carry = digits.len() - next.len();
+    let digit = next.pop().unwrap_or('0');
+    next.push(char::from(digit as u8 + 1));
+    next.extend(std::iter::repeat_n('0', carry));
+    next
 }
 
 /// Select from the releases providing the requested variant. Once a version
