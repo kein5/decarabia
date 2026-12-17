@@ -21,11 +21,15 @@ pub fn root() -> io::Result<PathBuf> {
     resolve(|name| env::var_os(name))
 }
 
+fn is_portable_component(name: &str) -> bool {
+    !name.contains('/') && name.parse::<crate::manifest::RelativeFile>().is_ok()
+}
+
 /// Compute a job's partial download path without accessing the filesystem.
 /// The caller must choose a unique job name for each job in this store.
 /// Returns `InvalidInput` unless the name is a single portable path component.
 pub fn partial_path(root: &Path, job: &str, digest: &Sha256Digest) -> io::Result<PathBuf> {
-    if job.contains('/') || job.parse::<crate::manifest::RelativeFile>().is_err() {
+    if !is_portable_component(job) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "expected a single portable job name",
@@ -35,6 +39,35 @@ pub fn partial_path(root: &Path, job: &str, digest: &Sha256Digest) -> io::Result
         .join("staging")
         .join(job)
         .join(format!("{digest}.part")))
+}
+
+/// Compute a package file's view path without accessing the filesystem.
+/// The caller must choose a unique name for each generation in this store.
+/// Returns `InvalidInput` for a nonportable generation name or package ID.
+pub fn view_path(
+    root: &Path,
+    generation: &str,
+    package: &crate::manifest::PackageId,
+    path: &crate::manifest::RelativeFile,
+) -> io::Result<PathBuf> {
+    if !is_portable_component(generation) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a single portable generation name",
+        ));
+    }
+    let package = package.to_string();
+    if package.parse::<crate::manifest::RelativeFile>().is_err() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a portable package ID",
+        ));
+    }
+    Ok(root
+        .join("views")
+        .join(generation)
+        .join(package)
+        .join(path.to_string()))
 }
 
 /// Compute the CAS destination without accessing the filesystem.
