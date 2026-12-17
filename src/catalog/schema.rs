@@ -22,7 +22,6 @@ enum Kind {
     Digest,
     Flag,
     RedistributionStatus,
-    Texts,
     NonBlankTexts,
     Object(Section),
     Objects(Section),
@@ -71,7 +70,6 @@ fn check(
             (Digest, Value::String(hex)) if hex.parse::<Sha256Digest>().is_ok() => {}
             (RedistributionStatus, Value::String(value))
                 if crate::terms::Redistribution::parse(value).is_some() => {}
-            (Texts, Value::Array(items)) if items.iter().all(Value::is_str) => {}
             (NonBlankTexts, Value::Array(items))
                 if items
                     .iter()
@@ -168,8 +166,8 @@ fn package(table: &Table) -> Result<(), PinError> {
     check(
         table,
         "package",
-        &[("id", Text), ("version", Text), ("tasks", Texts)],
-        &[("languages", Texts)],
+        &[("id", Text), ("version", Text), ("tasks", NonBlankTexts)],
+        &[("languages", NonBlankTexts)],
     )
 }
 
@@ -200,7 +198,10 @@ fn variant(table: &Table) -> Result<(), PinError> {
             ("requirements", Object(requirements)),
             ("artifacts", Objects(artifact)),
         ],
-        &[("precision", Text), ("dependencies", Objects(dependency))],
+        &[
+            ("precision", NonBlankText),
+            ("dependencies", Objects(dependency)),
+        ],
     )?;
 
     // The shape check above guarantees the array and both string fields.
