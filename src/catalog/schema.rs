@@ -177,7 +177,7 @@ fn license(table: &Table) -> Result<(), PinError> {
         "license",
         &[
             ("expression", NonBlankText),
-            ("url", NonBlankText),
+            ("url", HttpsUrl),
             ("text_sha256", Digest),
             ("requires_acceptance", Flag),
             ("redistribution", RedistributionStatus),
