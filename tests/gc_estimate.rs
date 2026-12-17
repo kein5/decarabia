@@ -12,7 +12,21 @@ fn releasing_a_generation_keeps_shared_blobs_and_live_views() {
         (
             "previous",
             Node {
-                files: vec![old.clone(), shared.clone()],
+                files: vec![shared.clone()],
+                dependencies: vec!["old-package"],
+            },
+        ),
+        (
+            "old-package",
+            Node {
+                files: vec![],
+                dependencies: vec!["old-model"],
+            },
+        ),
+        (
+            "old-model",
+            Node {
+                files: vec![old.clone()],
                 dependencies: vec![],
             },
         ),
