@@ -38,6 +38,71 @@ fn pins_original_bytes_even_when_parsed_toml_is_identical() {
 }
 
 #[test]
+fn pin_batch_preserves_sibling_versions_and_accepts_repeats() {
+    let mut pins = ManifestPins::default();
+    let id = "demo/ja-asr".parse().unwrap();
+    let next = ASR.replace("1.2.0", "1.2.1");
+    let latest = ASR.replace("1.2.0", "1.2.2");
+    pins.pin(ASR.as_bytes()).unwrap();
+    let batch = [next.as_bytes(), latest.as_bytes(), next.as_bytes()];
+    for _ in 0..2 {
+        assert_eq!(pins.pin_batch(batch), Ok(()));
+    }
+    for (version, manifest) in [("1.2.0", ASR), ("1.2.1", &next), ("1.2.2", &latest)] {
+        assert_eq!(
+            pins.get(&id, &version.parse().unwrap()),
+            Some(&Sha256Digest::from_bytes(manifest.as_bytes()))
+        );
+    }
+}
+
+#[test]
+fn malformed_manifest_leaves_earlier_releases_unpinned() {
+    let mut pins = ManifestPins::default();
+    assert_eq!(
+        pins.pin_batch([ASR.as_bytes(), b"["]),
+        Err(PinError::InvalidToml)
+    );
+    assert_eq!(
+        pins.get(&"demo/ja-asr".parse().unwrap(), &"1.2.0".parse().unwrap()),
+        None
+    );
+}
+
+#[test]
+fn pin_batch_rejects_conflicts_within_the_batch_or_with_existing_pins() {
+    let logmel = include_str!("fixtures/demo/catalog/logmel.toml");
+    let changed = format!("{logmel}\n");
+    let id = "demo/logmel".parse().unwrap();
+    let version = "1.0.3".parse().unwrap();
+    let mut pins = ManifestPins::default();
+    assert_eq!(pins.get(&id, &version), None);
+    let conflict = Err(PinError::Changed {
+        id: id.clone(),
+        version: version.clone(),
+    });
+    assert_eq!(
+        pins.pin_batch([ASR.as_bytes(), logmel.as_bytes(), changed.as_bytes()]),
+        conflict
+    );
+    assert_eq!(pins.get(&id, &version), None);
+    let asr = "demo/ja-asr".parse().unwrap();
+    let asr_version = "1.2.0".parse().unwrap();
+    assert_eq!(pins.get(&asr, &asr_version), None);
+
+    pins.pin(logmel.as_bytes()).unwrap();
+    assert_eq!(
+        pins.pin_batch([ASR.as_bytes(), changed.as_bytes()]),
+        conflict
+    );
+    assert_eq!(pins.get(&asr, &asr_version), None);
+    assert_eq!(
+        pins.get(&id, &version),
+        Some(&Sha256Digest::from_bytes(logmel.as_bytes()))
+    );
+}
+
+#[test]
 fn invalid_input_does_not_claim_the_release() {
     let mut pins = ManifestPins::default();
     for (input, error) in [

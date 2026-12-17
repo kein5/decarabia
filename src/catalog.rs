@@ -106,6 +106,34 @@ impl ManifestPins {
             .or_insert(digest))
     }
 
+    /// Pin a batch of manifests using the same checks as [`Self::pin`].
+    /// Identical repeats are accepted. On error, all pins remain unchanged.
+    pub fn pin_batch<'a>(
+        &mut self,
+        manifests: impl IntoIterator<Item = &'a [u8]>,
+    ) -> Result<(), PinError> {
+        let mut staged = Self::default();
+        for bytes in manifests {
+            staged.pin(bytes)?;
+        }
+
+        for (id, versions) in &staged.0 {
+            for (version, digest) in versions {
+                if self.get(id, version).is_some_and(|prior| prior != digest) {
+                    return Err(PinError::Changed {
+                        id: id.clone(),
+                        version: version.clone(),
+                    });
+                }
+            }
+        }
+
+        for (id, versions) in staged.0 {
+            self.0.entry(id).or_default().extend(versions);
+        }
+        Ok(())
+    }
+
     pub fn get(&self, id: &PackageId, version: &PackageVersion) -> Option<&Sha256Digest> {
         self.0.get(id)?.get(version)
     }
