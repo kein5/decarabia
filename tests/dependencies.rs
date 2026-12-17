@@ -69,3 +69,19 @@ fn long_chains_do_not_require_recursive_calls() {
         Ok(())
     );
 }
+
+#[test]
+fn a_valid_root_does_not_hide_failures_in_later_roots() {
+    let roots = BTreeSet::from([id("tts"), id("asr"), id("ocr")]);
+    let graph = Dependencies::from([
+        (id("asr"), edges([("frontend", "logmel")])),
+        (id("logmel"), edges([])),
+        (id("ocr"), edges([("decoder", "text")])),
+        (id("tts"), edges([("self", "tts")])),
+    ]);
+
+    assert_eq!(
+        validate_dependencies(&roots, &graph),
+        Err(DependencyError::Missing(vec![id("ocr"), id("text")]))
+    );
+}
