@@ -1,6 +1,6 @@
 use decarabia::{
     manifest::PackageVersion,
-    resolve::{Constraint::*, select_release},
+    resolve::{Constraint::*, InvalidComparison, parse_comparisons, select_release},
 };
 use std::collections::BTreeSet;
 
@@ -10,6 +10,49 @@ fn version(s: &str) -> PackageVersion {
 
 fn releases() -> BTreeSet<PackageVersion> {
     ["1.10.0", "2.0.0", "1.9.0", "1.0.0"].map(version).into()
+}
+
+#[test]
+fn parsed_comparisons_include_or_exclude_releases_at_each_bound() {
+    let available = releases();
+    for (expression, expected) in [
+        ("=1.9.0", Some("1.9.0")),
+        ("=1.9.1", None),
+        (" >= 1.10.0 , < 2.0.0 ", Some("1.10.0")),
+        (">1.10.0,<2.0.0", None),
+        (">1.9.0,<=1.10.0", Some("1.10.0")),
+        (">=1.10.0,<=1.9.0", None),
+    ] {
+        let bounds = parse_comparisons(expression).unwrap();
+        assert_eq!(
+            select_release(&available, &bounds, None),
+            expected.map(version).as_ref(),
+            "{expression:?}"
+        );
+    }
+}
+
+#[test]
+fn reports_the_zero_based_index_of_the_first_invalid_comparison() {
+    for (expression, index) in [
+        ("", 0),
+        (",<2.0.0", 0),
+        (">1.0.0, ,<2.0.0", 1),
+        (">1.0.0,<2.0.0,", 2),
+        ("1.9.0", 0),
+        ("^1.9.0", 0),
+        ("^1.0", 0),
+        ("<=", 0),
+        (">=1.9", 0),
+        (">1.0.0,==1.9.0,<2", 1),
+        ("=1.9.0-alpha", 0),
+    ] {
+        assert_eq!(
+            parse_comparisons(expression),
+            Err(InvalidComparison(index)),
+            "{expression:?}"
+        );
+    }
 }
 
 #[test]

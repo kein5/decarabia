@@ -105,26 +105,63 @@ impl Constraint {
     }
 }
 
+/// Zero-based index of the first invalid comparison.
+#[derive(Debug, Eq, PartialEq)]
+pub struct InvalidComparison(pub usize);
+
+impl fmt::Display for InvalidComparison {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid version comparison at index {}", self.0)
+    }
+}
+
+impl Error for InvalidComparison {}
+
+/// Parse comma-separated comparisons in input order. Each entry requires
+/// `=`, `>`, `>=`, `<`, or `<=` followed by a stable [`PackageVersion`].
+/// Whitespace may surround each entry and follow the operator.
+/// Shorthand such as `^1.0` and bare versions are not supported.
+pub fn parse_comparisons(expression: &str) -> Result<Vec<Constraint>, InvalidComparison> {
+    let mut constraints = Vec::new();
+    for (index, entry) in expression.split(',').enumerate() {
+        let entry = entry.trim();
+        let end = entry
+            .find(|c| !matches!(c, '=' | '>' | '<'))
+            .ok_or(InvalidComparison(index))?;
+        let (operator, version) = entry.split_at(end);
+        let comparison = match operator {
+            "=" => Constraint::Exact,
+            ">" => Constraint::Greater,
+            ">=" => Constraint::AtLeast,
+            "<" => Constraint::Less,
+            "<=" => Constraint::AtMost,
+            _ => return Err(InvalidComparison(index)),
+        };
+        let version = version
+            .trim_start()
+            .parse()
+            .map_err(|_| InvalidComparison(index))?;
+        constraints.push(comparison(version));
+    }
+    Ok(constraints)
+}
+
 /// Select from the releases providing the requested variant. Once a version
 /// is selected, only that version may satisfy later requests. On failure the
 /// caller must report the conflicting request paths without backtracking.
 ///
-/// [`project::parse`] preserves version expressions as strings. The caller
-/// converts them to comparisons before selecting a release. For example,
-/// `>=1.9.0, <2.0.0` gives two bounds.
+/// [`project::parse`] preserves version expressions as strings. Use
+/// [`parse_comparisons`] for expressions with explicit comparison operators.
 ///
 /// ```
-/// use decarabia::resolve::{Constraint, select_release};
+/// use decarabia::resolve::{parse_comparisons, select_release};
 ///
 /// let available = ["1.9.0", "1.10.0", "2.0.0"].map(|s| s.parse().unwrap()).into();
-/// let bounds = [
-///     Constraint::AtLeast("1.9.0".parse().unwrap()),
-///     Constraint::Less("2.0.0".parse().unwrap()),
-/// ];
+/// let bounds = parse_comparisons(">=1.9.0, <2.0.0").unwrap();
 /// let chosen = select_release(&available, &bounds, None).unwrap();
 /// assert_eq!(chosen.to_string(), "1.10.0");
 ///
-/// let later = [Constraint::Less("1.10.0".parse().unwrap())];
+/// let later = parse_comparisons("<1.10.0").unwrap();
 /// assert_eq!(select_release(&available, &later, Some(chosen)), None);
 /// ```
 pub fn select_release<'a>(
