@@ -16,6 +16,22 @@ pub fn root() -> io::Result<PathBuf> {
     resolve(|name| env::var_os(name))
 }
 
+/// Compute a job's partial download path without accessing the filesystem.
+/// The caller must choose a unique job name for each job in this store.
+/// Returns `InvalidInput` unless the name is a single portable path component.
+pub fn partial_path(root: &Path, job: &str, digest: &Sha256Digest) -> io::Result<PathBuf> {
+    if job.contains('/') || job.parse::<crate::manifest::RelativeFile>().is_err() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a single portable job name",
+        ));
+    }
+    Ok(root
+        .join("staging")
+        .join(job)
+        .join(format!("{digest}.part")))
+}
+
 /// Compute the CAS destination without accessing the filesystem.
 /// A path alone does not establish that its contents have been verified.
 pub fn blob_path(root: &Path, digest: &Sha256Digest) -> PathBuf {
