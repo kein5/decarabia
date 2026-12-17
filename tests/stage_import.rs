@@ -88,6 +88,26 @@ fn never_overwrites_existing_data_or_treats_a_read_error_as_eof() {
 }
 
 #[test]
+fn rejects_a_staged_byte_changed_at_source_eof() {
+    struct CorruptAtEof(File);
+    impl Read for CorruptAtEof {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0.write_all(b"x")?;
+            Ok(0)
+        }
+    }
+
+    let (temp, mut file) = staging();
+    let writer = OpenOptions::new().write(true).open(&temp.0).unwrap();
+    let source = b"abc".as_slice().chain(CorruptAtEof(writer));
+    let digest = Sha256Digest::from_bytes(b"abc");
+    let size = NonZeroU64::new(3).unwrap();
+    let accepted = stage_import(source, &mut file, size, &digest).unwrap();
+    assert_eq!(fs::read(&temp.0).unwrap(), b"xbc");
+    assert!(!accepted);
+}
+
+#[test]
 fn requires_readback_even_when_source_matches() {
     let (temp, file) = staging();
     drop(file);
