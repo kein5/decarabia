@@ -4,7 +4,17 @@ use std::{
     fs::File,
     io::{self, Seek, SeekFrom},
     num::NonZeroU64,
+    time::Duration,
 };
+
+/// Return the retry delay without sleeping or making a network request.
+/// Pass zero retries on the first disconnect. On `None`, mark the download interrupted.
+pub fn disconnect_retry_delay(retries_used: usize) -> Option<Duration> {
+    [1, 2, 4]
+        .get(retries_used)
+        .copied()
+        .map(Duration::from_secs)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Recovery<'a> {

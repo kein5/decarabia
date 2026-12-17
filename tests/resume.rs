@@ -1,5 +1,5 @@
-use decarabia::resume::{Recovery, recover};
-use std::num::NonZeroU64;
+use decarabia::resume::{Recovery, disconnect_retry_delay, recover};
+use std::{num::NonZeroU64, time::Duration};
 
 const TAG: &[u8] = b"\"v1\"";
 
@@ -60,4 +60,13 @@ fn partial_resume_requires_a_single_strong_entity_tag() {
             }
         );
     }
+}
+
+#[test]
+fn disconnects_allow_three_retries_before_interruption() {
+    assert_eq!(disconnect_retry_delay(0), Some(Duration::from_secs(1)));
+    assert_eq!(disconnect_retry_delay(1), Some(Duration::from_secs(2)));
+    assert_eq!(disconnect_retry_delay(2), Some(Duration::from_secs(4)));
+    assert_eq!(disconnect_retry_delay(3), None);
+    assert_eq!(disconnect_retry_delay(usize::MAX), None);
 }
