@@ -5,6 +5,15 @@ use decarabia::{
 use std::path::Path;
 
 #[test]
+fn database_lives_directly_under_the_selected_store_root() {
+    let root = Path::new("custom/store");
+    assert_eq!(
+        decarabia::store::database_path(root),
+        Path::new("custom/store/db.sqlite3")
+    );
+}
+
+#[test]
 fn content_paths_keep_full_digest_and_separate_terms_from_blobs() {
     let root = Path::new("custom/store");
     let hex = format!("0a{}", "b".repeat(62));
