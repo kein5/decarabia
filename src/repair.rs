@@ -1,7 +1,7 @@
 //! Plan repairs for one pinned digest without modifying existing files.
 
 use crate::integrity::{CopyStatus, Sha256Digest};
-use std::io::ErrorKind;
+use std::{error::Error, fmt, io::ErrorKind};
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum BlobAction<'a> {
@@ -26,6 +26,16 @@ pub enum ReadError {
     Blob(ErrorKind),
     View(usize, ErrorKind),
 }
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Blob(kind) => write!(f, "cannot read blob: {kind}"),
+            Self::View(index, kind) => write!(f, "cannot read view {index}: {kind}"),
+        }
+    }
+}
+impl Error for ReadError {}
 
 /// Supply a consistent verification result for the blob and every affected
 /// view, in preference order. Indices refer to this snapshot only. A read
