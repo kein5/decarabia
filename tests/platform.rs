@@ -1,4 +1,7 @@
-use decarabia::platform::{Field, Issue, Requirements, Status, check};
+use decarabia::{
+    platform::{Field, Issue, Requirements, Status, check, check_runtime_version},
+    resolve::InvalidComparison,
+};
 
 #[test]
 fn each_field_accepts_alternatives_but_both_must_match() {
@@ -112,4 +115,27 @@ fn empty_alternatives_cannot_match_even_when_detection_fails() {
             Status::Incompatible
         );
     }
+}
+
+#[test]
+fn runtime_version_must_meet_every_bound() {
+    let required = ">=1.18.0, <2.0.0";
+    for (version, expected) in [
+        ("1.17.9", Status::Incompatible),
+        ("1.18.0", Status::Compatible),
+        ("1.20.1", Status::Compatible),
+        ("2.0.0", Status::Incompatible),
+    ] {
+        let actual = version.parse().unwrap();
+        assert_eq!(check_runtime_version(required, Some(&actual)), Ok(expected));
+    }
+}
+
+#[test]
+fn unknown_runtime_version_does_not_hide_invalid_requirements() {
+    assert_eq!(check_runtime_version("^1.18", None), Ok(Status::Unknown));
+    assert_eq!(
+        check_runtime_version(">=1.18.0, <bad", None),
+        Err(InvalidComparison(1))
+    );
 }
