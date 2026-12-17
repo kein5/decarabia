@@ -91,3 +91,28 @@ fn accepts_bare_and_namespaced_hub_repository_ids() {
         assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
     }
 }
+
+#[test]
+fn one_hub_file_at_one_commit_cannot_have_two_digests() {
+    let repeated = ASR.replace("cpu/config.json", "cpu/model.onnx");
+    let (prefix, suffix) = repeated.rsplit_once(REVISION).unwrap();
+    for revision in [REVISION.to_owned(), REVISION.to_ascii_uppercase()] {
+        let mut pins = ManifestPins::default();
+        let input = format!("{prefix}{revision}{suffix}");
+        assert_eq!(
+            pins.pin(input.as_bytes()),
+            Err(PinError::InvalidField {
+                section: "artifacts",
+                field: "sha256".into(),
+            })
+        );
+        assert!(pins.pin(ASR.as_bytes()).is_ok());
+    }
+
+    let different_commit = format!("{prefix}{}{suffix}", "a".repeat(40));
+    let (prefix, suffix) = repeated.rsplit_once("demo/ja-asr").unwrap();
+    let different_repo = format!("{prefix}demo/other{suffix}");
+    for input in [different_commit, different_repo] {
+        assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+    }
+}
