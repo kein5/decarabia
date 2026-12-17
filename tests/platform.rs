@@ -169,3 +169,15 @@ fn runtime_identity_matters_even_when_the_version_is_unknown() {
         );
     }
 }
+
+#[test]
+fn model_format_requires_an_exact_match_in_the_supported_list() {
+    use decarabia::platform::check_format;
+
+    assert_eq!(check_format("onnx", None), Status::Unknown);
+    assert_eq!(check_format("onnx", Some(&[])), Status::Incompatible);
+    let supported = Some(["gguf", "onnx"].as_slice());
+    assert_eq!(check_format("onnx", supported), Status::Compatible);
+    assert_eq!(check_format("ONNX", supported), Status::Incompatible);
+    assert_eq!(check_format("onnx-ext", supported), Status::Incompatible);
+}

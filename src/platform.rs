@@ -1,5 +1,5 @@
 //! Check the target OS and architecture across selected packages or check
-//! a runtime's name and version. Callers check the runtime format separately.
+//! a runtime's name, version, and support for a model format.
 
 use crate::manifest::{PackageId, PackageVersion};
 use crate::resolve::{self, InvalidComparison};
@@ -23,6 +23,16 @@ pub enum Status {
     Compatible,
     Unknown,
     Incompatible,
+}
+
+/// Format names must match exactly, including case. `None` returns
+/// [`Status::Unknown`]. An empty list returns [`Status::Incompatible`].
+pub fn check_format(required: &str, supported: Option<&[&str]>) -> Status {
+    match supported {
+        None => Status::Unknown,
+        Some(formats) if formats.contains(&required) => Status::Compatible,
+        Some(_) => Status::Incompatible,
+    }
 }
 
 /// A detected runtime whose version may be unknown.
