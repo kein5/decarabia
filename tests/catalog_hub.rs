@@ -116,3 +116,24 @@ fn one_hub_file_at_one_commit_cannot_have_two_digests() {
         assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
     }
 }
+
+#[test]
+fn variants_can_share_a_pinned_hub_file_only_with_the_same_digest() {
+    let (_, variant) = ASR.split_once("[[variants]]").unwrap();
+    let other = variant.replacen("onnx-cpu", "onnx-gpu", 1);
+    let shared = format!("{ASR}\n[[variants]]{other}");
+    assert!(ManifestPins::default().pin(shared.as_bytes()).is_ok());
+
+    let digest = other
+        .lines()
+        .find(|line| line.starts_with("sha256 = "))
+        .unwrap();
+    let changed = shared.replacen(digest, &format!("sha256 = '{}'", "a".repeat(64)), 1);
+    assert_eq!(
+        ManifestPins::default().pin(changed.as_bytes()),
+        Err(PinError::InvalidField {
+            section: "artifacts",
+            field: "sha256".into(),
+        })
+    );
+}
