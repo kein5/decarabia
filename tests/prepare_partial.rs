@@ -1,4 +1,7 @@
-use decarabia::resume::{Recovery, prepare_partial};
+use decarabia::{
+    integrity::Sha256Digest,
+    resume::{ContentRange, Recovery, ResponseAction, prepare_partial},
+};
 use std::{
     fs::{self, File},
     io::{Read, Seek, Write},
@@ -38,6 +41,33 @@ fn resume_replaces_only_the_uncommitted_tail() {
     assert_eq!(fs::read(&path.0).unwrap(), b"abc");
     file.write_all(b"XYZ").unwrap();
     assert_eq!(fs::read(&path.0).unwrap(), b"abcXYZ");
+}
+
+#[test]
+fn reopened_checkpoint_appends_the_range_without_overwriting_the_prefix() {
+    let (path, file) = partial("reopen");
+    file.sync_all().unwrap();
+    drop(file);
+    let mut file = File::options()
+        .read(true)
+        .write(true)
+        .open(&path.0)
+        .unwrap();
+    let size = NonZeroU64::new(8).unwrap();
+    let request = prepare_partial(&mut file, size, 5, Some(TAG)).unwrap();
+    let range = ContentRange::parse("bytes 5-7/8");
+    assert_eq!(
+        request.response_action(size, 206, Some(TAG), range, 3),
+        ResponseAction::Append
+    );
+    file.write_all(b"fgh").unwrap();
+    file.sync_all().unwrap();
+    assert_eq!(
+        prepare_partial(&mut file, size, 8, None).unwrap(),
+        Recovery::Verify
+    );
+    let pin = Sha256Digest::from_bytes(b"abcdefgh");
+    assert!(pin.verify_artifact(file, size).unwrap());
 }
 
 #[test]
