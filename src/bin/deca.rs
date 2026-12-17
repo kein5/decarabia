@@ -1,3 +1,4 @@
+use decarabia::offline;
 use std::{
     env,
     io::{self, Write},
@@ -5,24 +6,67 @@ use std::{
 };
 
 const HELP: &str = "Usage: deca --help | --version
+       deca resolve PROJECT BUNDLE LOCK RUNTIME VERSION FORMAT
+       deca import PROJECT BUNDLE LOCK SOURCE [--accept LOCK_SHA256]
+       deca list
+       deca path PACKAGE
+       deca verify PACKAGE
 
-Model management commands are not implemented yet.";
+BUNDLE contains catalog/*.toml and terms/*.txt. SOURCE contains a directory
+per manifest stem. Review the terms before accepting the printed lock digest.
+Use DECARABIA_HOME to select an absolute, private local store.";
+
+fn run() -> Result<String, (u8, String)> {
+    let usage = || (2, HELP.into());
+    let args = env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string().map_err(|_| usage()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let args = args.iter().map(String::as_str).collect::<Vec<_>>();
+    match args.as_slice() {
+        ["--help"] => Ok(HELP.into()),
+        ["--version"] => Ok(concat!("deca ", env!("CARGO_PKG_VERSION")).into()),
+        ["resolve", project, bundle, lock, runtime, version, format] => offline::resolve(
+            project.as_ref(),
+            bundle.as_ref(),
+            lock.as_ref(),
+            runtime,
+            version,
+            format,
+        ),
+        ["import", project, bundle, lock, source, rest @ ..] => {
+            let accept = match rest {
+                [] => None,
+                ["--accept", digest] => Some(*digest),
+                _ => return Err(usage()),
+            };
+            return offline::import(
+                project.as_ref(),
+                bundle.as_ref(),
+                lock.as_ref(),
+                source.as_ref(),
+                accept,
+            );
+        }
+        ["list"] => offline::list(),
+        ["path", id] => offline::path(id),
+        ["verify", id] => return offline::verify(id).map_err(|e| (5, e.to_string())),
+        _ => return Err(usage()),
+    }
+    .map_err(|e| (2, e.to_string()))
+}
 
 fn main() -> ExitCode {
-    let mut args = env::args_os().skip(1);
-    let output = match (
-        args.next().as_deref().and_then(|arg| arg.to_str()),
-        args.next(),
-    ) {
-        (Some("--help"), None) => HELP,
-        (Some("--version"), None) => concat!("deca ", env!("CARGO_PKG_VERSION")),
-        _ => {
-            let _ = writeln!(io::stderr(), "{HELP}");
-            return ExitCode::from(2);
+    let output = match run() {
+        Ok(output) => output,
+        Err((code, message)) => {
+            let _ = writeln!(io::stderr(), "{message}");
+            return ExitCode::from(code);
         }
     };
-
-    if let Err(error) = writeln!(io::stdout(), "{output}") {
+    if !output.is_empty()
+        && let Err(error) = writeln!(io::stdout(), "{output}")
+    {
         if error.kind() != io::ErrorKind::BrokenPipe {
             let _ = writeln!(io::stderr(), "deca: failed to write to stdout: {error}");
         }

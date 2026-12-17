@@ -1,0 +1,338 @@
+use super::*;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::{fs::File, io};
+
+fn regular(path: &Path) -> Result<bool> {
+    let meta = fs::symlink_metadata(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(format!("reparse point: {}", path.display()).into());
+        }
+    }
+    if meta.is_symlink() {
+        return Err(format!("unexpected link: {}", path.display()).into());
+    }
+    Ok(meta.is_file())
+}
+
+// Walk components under a private, user-controlled root before opening a file.
+fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
+    let mut dir = root.to_owned();
+    for component in path.strip_prefix(root)?.components() {
+        if !matches!(component, std::path::Component::Normal(_)) {
+            return Err("invalid directory".into());
+        }
+        dir.push(component);
+        if create
+            && let Err(e) = fs::create_dir(&dir)
+            && e.kind() != io::ErrorKind::AlreadyExists
+        {
+            return Err(e.into());
+        }
+        if regular(&dir)? || !dir.is_dir() {
+            return Err(format!("expected directory: {}", dir.display()).into());
+        }
+    }
+    Ok(())
+}
+
+fn open(root: &Path, path: &Path) -> Result<File> {
+    directory(root, path.parent().unwrap(), false)?;
+    if !regular(path)? {
+        return Err(format!("expected regular file: {}", path.display()).into());
+    }
+    Ok(File::open(path)?)
+}
+fn create(root: &Path, path: &Path) -> Result<File> {
+    directory(root, path.parent().unwrap(), true)?;
+    Ok(File::create_new(path)?)
+}
+
+fn connect(root: &Path) -> Result<Connection> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.recursive(true).create(root)?;
+    regular(root)?;
+    let db = store::database_path(root);
+    for name in [
+        "db.sqlite3",
+        "db.sqlite3-journal",
+        "db.sqlite3-wal",
+        "db.sqlite3-shm",
+    ] {
+        let path = root.join(name);
+        match fs::symlink_metadata(&path) {
+            Ok(_) if !regular(&path)? => {
+                return Err(format!("invalid database file: {}", path.display()).into());
+            }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    let conn = Connection::open(db)?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS pins(
+             package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
+         CREATE TABLE IF NOT EXISTS generations(
+             generation TEXT PRIMARY KEY, lock_text TEXT NOT NULL, lock_hash TEXT NOT NULL,
+             accepted_by TEXT, installed_at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS packages(
+             generation TEXT, package TEXT, version TEXT, variant TEXT,
+             PRIMARY KEY(generation,package));
+         CREATE TABLE IF NOT EXISTS files(
+             generation TEXT, package TEXT, path TEXT, size INTEGER, digest TEXT,
+             PRIMARY KEY(generation,package,path));
+         CREATE TABLE IF NOT EXISTS current(
+             package TEXT PRIMARY KEY,generation TEXT NOT NULL);",
+    )?;
+    Ok(conn)
+}
+
+fn check(root: &Path, path: &Path, file: &Artifact) -> Result<()> {
+    if !file.digest.verify_artifact(open(root, path)?, file.size)? {
+        return Err(Box::new(Mismatch(path.to_owned())));
+    }
+    Ok(())
+}
+
+fn sync_directory(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(path)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Result<()> {
+    let blob = store::blob_path(root, &file.digest);
+    directory(root, blob.parent().unwrap(), true)?;
+    if blob.try_exists()? {
+        check(root, &blob, file)?;
+    } else {
+        let part = job.join(format!("{}.part", file.digest));
+        let mut staging = create(root, &part)?;
+        let input = source.join(&file.import_dir).join(file.path.to_string());
+        let source_file = open(source, &input).map_err(|e| format!("{}: {e}", input.display()))?;
+        if !store::stage_import(source_file, &mut staging, file.size, &file.digest)? {
+            return Err(Box::new(Mismatch(input)));
+        }
+        drop(staging);
+
+        fs::rename(part, &blob)?;
+        sync_directory(blob.parent().unwrap())?;
+    }
+    let dest = job
+        .join("view")
+        .join(file.package.to_string())
+        .join(file.path.to_string());
+    let mut copy = create(root, &dest)?;
+    if !store::stage_import(open(root, &blob)?, &mut copy, file.size, &file.digest)? {
+        return Err(Box::new(Mismatch(dest)));
+    }
+    Ok(())
+}
+
+pub(super) fn publish(plan: &Plan, source: &Path) -> Result<String> {
+    let root = store::root()?;
+    let mut conn = connect(&root)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut pins = crate::catalog::ManifestPins::default();
+    for (id, version, digest) in &plan.pins {
+        let key = [id.to_string(), version.to_string()];
+        let previous: Option<String> = tx
+            .query_row(
+                "SELECT digest FROM pins WHERE package=? AND version=?",
+                params![key[0], key[1]],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(old) = previous {
+            pins.record(id.clone(), version.clone(), old.parse()?)?;
+        }
+        pins.record(id.clone(), version.clone(), digest.clone())?;
+        tx.execute(
+            "INSERT OR IGNORE INTO pins VALUES(?,?,?)",
+            params![key[0], key[1], digest.to_string()],
+        )?;
+    }
+    let generation: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+    let job = root.join("staging").join(&generation);
+    directory(&root, job.parent().unwrap(), true)?;
+    fs::create_dir(&job)?;
+    // Readers only see registrations after commit. A crash after rename can
+    // leave an unregistered directory, never a partially registered generation.
+    let result = (|| -> Result<()> {
+        for (digest, body) in &plan.texts {
+            let path = store::terms_path(&root, digest);
+            directory(&root, path.parent().unwrap(), true)?;
+            if !path.try_exists()? {
+                let tmp = job.join("terms");
+                let mut out = create(&root, &tmp)?;
+                out.write_all(body.as_bytes())?;
+                out.sync_all()?;
+                drop(out);
+
+                fs::rename(tmp, &path)?;
+            }
+            let mut bytes = vec![];
+            std::io::Read::read_to_end(&mut open(&root, &path)?, &mut bytes)?;
+            if Sha256Digest::from_bytes(&bytes) != *digest {
+                return Err(Box::new(Mismatch(path)));
+            }
+        }
+        for file in &plan.files {
+            materialize(&root, &job, source, file)?;
+            tx.execute(
+                "INSERT INTO files VALUES(?,?,?,?,?)",
+                params![
+                    generation,
+                    file.package.to_string(),
+                    file.path.to_string(),
+                    i64::try_from(file.size.get())?,
+                    file.digest.to_string()
+                ],
+            )?;
+        }
+        // Flush the nested directory entries as well as the file contents.
+        let mut dirs = std::collections::BTreeSet::new();
+        for file in &plan.files {
+            let dest = job
+                .join("view")
+                .join(file.package.to_string())
+                .join(file.path.to_string());
+            dirs.extend(
+                dest.ancestors()
+                    .skip(1)
+                    .take_while(|p| *p != job)
+                    .map(Path::to_owned),
+            );
+        }
+        for dir in dirs.iter().rev() {
+            sync_directory(dir)?;
+        }
+        let views = root.join("views");
+        directory(&root, &views, true)?;
+        fs::rename(job.join("view"), views.join(&generation))?;
+        sync_directory(&views)?;
+        sync_directory(&root)?;
+        let accepted = plan.required().first().map(|key| &key.user);
+        tx.execute(
+            "INSERT INTO generations VALUES(?,?,?,?,unixepoch())",
+            params![generation, plan.lock, plan.hash(), accepted],
+        )?;
+        for key in &plan.terms {
+            if key.scope != terms::Scope::Package {
+                continue;
+            }
+            let package = key.package.to_string();
+            tx.execute(
+                "INSERT INTO packages VALUES(?,?,?,?)",
+                params![
+                    generation,
+                    package,
+                    key.version.to_string(),
+                    key.variant.to_string()
+                ],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO current VALUES(?,?)",
+                params![package, generation],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    })();
+    let _ = fs::remove_dir_all(job);
+    result?;
+    Ok(generation)
+}
+
+/// List the latest registered generation of each package.
+pub fn list() -> Result<String> {
+    let conn = connect(&store::root()?)?;
+    let mut stmt = conn.prepare(
+        "SELECT package,version,variant,generation FROM current
+         JOIN packages USING(package,generation) ORDER BY package",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(format!(
+            "{} {} {} {}",
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?
+        ))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.join("\n"))
+}
+fn current(conn: &Connection, id: &PackageId) -> Result<String> {
+    let generation: String = conn.query_row(
+        "SELECT generation FROM current WHERE package=?",
+        [id.to_string()],
+        |r| r.get(0),
+    )?;
+    if generation.len() != 32 || !generation.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid generation".into());
+    }
+    Ok(generation)
+}
+
+/// Return the package directory inside its most recent generation.
+pub fn path(package: &str) -> Result<String> {
+    let id: PackageId = package.parse()?;
+    let root = store::root()?;
+    let generation = current(&connect(&root)?, &id)?;
+    let dir = root.join("views").join(generation).join(package);
+    directory(&root, &dir, false)?;
+    Ok(dir
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "non-UTF-8 path")?)
+}
+
+/// Check the entire generation, including dependencies and CAS originals.
+pub fn verify(package: &str) -> Result<String> {
+    let root = store::root()?;
+    let conn = connect(&root)?;
+    let generation = current(&conn, &package.parse()?)?;
+    let mut stmt = conn.prepare(
+        "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
+    )?;
+    let mut rows = stmt.query([&generation])?;
+    let mut errors = vec![];
+    let mut count = 0;
+    while let Some(row) = rows.next()? {
+        let file = Artifact {
+            package: row.get::<_, String>(0)?.parse()?,
+            path: row.get::<_, String>(1)?.parse()?,
+            size: NonZeroU64::try_from(u64::try_from(row.get::<_, i64>(2)?)?)?,
+            digest: row.get::<_, String>(3)?.parse()?,
+            import_dir: String::new(),
+        };
+        for (kind, path) in [
+            (
+                "view",
+                store::view_path(&root, &generation, &file.package, &file.path)?,
+            ),
+            ("blob", store::blob_path(&root, &file.digest)),
+        ] {
+            if let Err(e) = check(&root, &path, &file) {
+                errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
+            }
+        }
+        count += 1;
+    }
+    if count == 0 {
+        return Err("empty generation".into());
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("\n").into());
+    }
+    Ok(format!("verified {count} files in {generation}"))
+}

@@ -12,9 +12,9 @@
 <p align="center">
   <a href="#build-and-test">Build and test</a> ·
   <a href="#rust-library">Rust library</a> ·
-  <a href="#planned-workflow">Planned workflow</a> ·
+  <a href="#offline-demo">Offline demo</a> ·
   <a href="docs/proposal.md">Proposal</a> ·
-  <a href="docs/design.md">v0.1 design</a> ·
+  <a href="docs/design.md">version plan</a> ·
   <a href="LICENSE">MIT license</a>
 </p>
 
@@ -24,7 +24,7 @@
 </p>
 
 > [!IMPORTANT]
-> The standalone `deca` CLI supports only `--help` and `--version`. Model management commands are not available yet.
+> The development CLI works offline. Supply a trusted local catalog, license texts, and model files. Downloads and recovery are planned for a later version.
 
 Copy a speech recognition model's weights to another PC and you may find that a dictionary is missing or a configuration file belongs to a different version.
 
@@ -32,7 +32,7 @@ The idea behind Decarabia is to describe a working setup once in a package manif
 
 ## Build and test
 
-Use a Rust toolchain that supports the 2024 edition. From the repository root, build the project and run the library and CLI tests.
+Use the Rust version in [mise.toml](mise.toml) and a C compiler for bundled SQLite. From the repository root, build the project and run the library and CLI tests.
 
 ```sh
 cargo build --locked
@@ -41,10 +41,49 @@ cargo run --locked --bin deca -- --help
 cargo run --locked --bin deca -- --version
 ```
 
+## Offline demo
+
+Run these commands in a Bash shell at the repository root on x86-64 Linux. The demo uses synthetic files. The runtime arguments describe the target. The CLI does not start an inference engine.
+
+```sh
+export PATH="$PWD/target/debug:$PATH"
+demo="$PWD/tests/fixtures/demo"
+work=$(mktemp -d)
+export DECARABIA_HOME="$work/store"
+cd "$work"
+cat > decarabia.toml <<'TOML'
+schema_version = 1
+[project]
+id = "voice"
+[[requirements]]
+id = "demo/ja-asr"
+version = "^1"
+variant = "onnx-cpu"
+TOML
+deca resolve decarabia.toml "$demo" decarabia.lock onnxruntime 1.18.0 onnx
+```
+
+Check the two selected versions and both license texts. The empty store estimate includes 71 bytes for blobs, 71 for copies, and a 64 MiB reserve. If you accept every required item, paste the lock digest printed by `resolve` at the prompt.
+
+```sh
+read -r -p 'Lock SHA-256: ' digest
+deca import decarabia.toml "$demo" decarabia.lock "$demo/import" --accept "$digest"
+deca list
+deca path demo/ja-asr
+deca verify demo/ja-asr
+```
+
+Expect two packages in the same generation and three verified files. To reproduce the setup on another PC with the same target, copy the project, lock, and demo directory unchanged. Run the import there with your own approval. Use a private local store on one filesystem.
+
+For your own bundle, put one manifest per release in `catalog/NAME.toml`. Put the package license in `terms/NAME.txt` or `terms/SHA256.txt`. File licenses use `terms/SHA256.txt`. Put each artifact under `SOURCE/NAME/` at its manifest path. The lock includes the whole catalog snapshot. Use a new lock filename when inputs change.
+
+`import` creates a generation and updates the current path for each selected package. It can reuse verified blobs. `verify` checks every view file and blob in the named package's generation. Keep older paths if you need the original group of packages after another import.
+
 ## Rust library
 
 | Module | What you can do today |
 | --- | --- |
+| [`decarabia::offline`](src/offline.rs) | Resolve a bundle, import a generation, list packages, locate a view, and verify its contents. |
 | [`decarabia::manifest`](src/manifest.rs) | Validate package and variant IDs, stable package versions, and individual relative file names. Look up files by role. |
 | [`decarabia::catalog`](src/catalog.rs) | Keep in-memory pins for manifest bytes and detect changes to the same package ID and version. Compute a catalog snapshot ID from relative paths and manifest hashes. |
 | [`decarabia::resolve`](src/resolve.rs) | Read [project requirements](src/resolve/project.rs) and hash the original TOML bytes. Select the highest release that meets the supplied constraints. Trace cycles and missing dependencies back to a requested root. |
@@ -65,7 +104,7 @@ cargo run --locked --bin deca -- --version
 
 ASTAROT is the first planned integration. Other apps can use the Rust library too. Each app runs inference with its own engine.
 
-The [initial proposal](docs/proposal.md) explains the scope of the project. The [v0.1 design](docs/design.md) includes examples, failure handling, and the reasons behind the design decisions.
+The [initial proposal](docs/proposal.md) explains the scope of the project. The [version plan](docs/design.md) includes examples, failure handling, and the reasons behind the design decisions.
 
 ## License
 
