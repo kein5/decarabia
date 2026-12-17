@@ -23,6 +23,19 @@ impl Project {
         }
         groups
     }
+
+    /// In package ID order, return the first declaration and the first one
+    /// that requests a different variant of the same package.
+    pub fn first_variant_conflict(&self) -> Option<(&Requirement, &Requirement)> {
+        self.requirements_by_id().into_values().find_map(|group| {
+            let (&first, remaining) = group.split_first()?;
+            remaining
+                .iter()
+                .copied()
+                .find(|other| other.variant != first.variant)
+                .map(|other| (first, other))
+        })
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]

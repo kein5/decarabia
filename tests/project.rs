@@ -21,6 +21,7 @@ variant = "onnx-cpu"
 #[test]
 fn preserves_repeated_constraints_and_hashes_exact_project_bytes() {
     let project = parse(INPUT.as_bytes()).unwrap();
+    assert_eq!(project.first_variant_conflict(), None);
     assert_eq!(project.id, "io.github.example.voice-app");
     assert_eq!(project.requirements.len(), 2);
     assert_eq!(project.requirements[0].id.to_string(), "demo/ja-asr");
@@ -50,11 +51,35 @@ requirements = [
     let groups = project.requirements_by_id();
     let requests = &project.requirements;
     assert_eq!(
+        project.first_variant_conflict(),
+        Some((&requests[0], &requests[2]))
+    );
+    assert_eq!(
         groups.into_iter().collect::<Vec<_>>(),
         [
             (&requests[1].id, vec![&requests[1]]),
             (&requests[0].id, vec![&requests[0], &requests[2]]),
         ]
+    );
+}
+
+#[test]
+fn variant_conflicts_follow_package_order_then_declaration_order() {
+    let input = br#"schema_version = 1
+project.id = "app"
+requirements = [
+    { id = "demo/tts", version = "^1.0", variant = "cpu" },
+    { id = "demo/tts", version = "^1.0", variant = "gpu" },
+    { id = "demo/asr", version = "^2.0", variant = "cpu" },
+    { id = "demo/asr", version = "<2.3.0", variant = "cpu" },
+    { id = "demo/asr", version = "^2.0", variant = "gpu" },
+]
+"#;
+    let project = parse(input).unwrap();
+    let requests = &project.requirements;
+    assert_eq!(
+        project.first_variant_conflict(),
+        Some((&requests[2], &requests[4]))
     );
 }
 
