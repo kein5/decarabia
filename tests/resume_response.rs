@@ -115,3 +115,16 @@ fn malformed_or_unbounded_ranges_cannot_authorize_an_append() {
         );
     }
 }
+
+#[test]
+fn only_one_byte_can_complete_a_maximum_size_download() {
+    let size = NonZeroU64::MAX;
+    let last = u64::MAX - 1;
+    let request = recover(size, last, last, Some(TAG));
+    let range = ContentRange::parse(&format!("bytes {last}-{last}/{size}"));
+    let action = |received| request.response_action(size, 206, Some(TAG), range, received);
+
+    assert_eq!(action(0), RetryFull);
+    assert_eq!(action(1), Append);
+    assert_eq!(action(2), Reject);
+}
