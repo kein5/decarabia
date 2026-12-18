@@ -178,6 +178,8 @@ fn initialize(root: &Path) -> Result<Connection> {
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,state TEXT,reserved INTEGER,generation TEXT);
  CREATE TABLE IF NOT EXISTS targets(job TEXT,package TEXT,previous TEXT,PRIMARY KEY(job,package));
  CREATE TABLE IF NOT EXISTS checkpoints(job TEXT,source TEXT,size INTEGER,digest TEXT,n INTEGER,etag TEXT,PRIMARY KEY(job,source));
+ CREATE TABLE IF NOT EXISTS garbage(kind TEXT,name TEXT,PRIMARY KEY(kind,name));
+ CREATE TABLE IF NOT EXISTS owners(project TEXT,root TEXT,package TEXT,generation TEXT,PRIMARY KEY(project,root,package));
  CREATE TABLE IF NOT EXISTS pins(
              package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
          CREATE TABLE IF NOT EXISTS generations(
@@ -192,6 +194,7 @@ fn initialize(root: &Path) -> Result<Connection> {
          CREATE TABLE IF NOT EXISTS current(
              package TEXT PRIMARY KEY,generation TEXT NOT NULL);",
     )?;
+    conn.execute_batch("INSERT INTO owners SELECT 'legacy',package,package,generation FROM current c WHERE NOT EXISTS(SELECT 1 FROM owners o WHERE o.package=c.package AND o.generation=c.generation);")?;
     Ok(conn)
 }
 
@@ -233,7 +236,7 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
         .join(file.package.to_string())
         .join(file.path.to_string());
     let mut copy = create(root, &dest)?;
-    if !store::stage_import(open(root, &blob)?, &mut copy, file.size, &file.digest)? {
+    if !clone::copy(open(root, &blob)?, &mut copy, file)? {
         return Err(Box::new(Mismatch(dest)));
     }
     Ok(())
@@ -429,6 +432,7 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
                 params![package, generation],
             )?;
         }
+        lifecycle::register(&tx, plan, &generation)?;
         tags::index(&tx, &generation, &plan.tags)?;
         if let Some(id) = &plan.job
             && tx.execute("UPDATE jobs SET state='installed',reserved=0,generation=? WHERE id=? AND state='materializing'",params![generation,id])?!=1{return Err("inactive job".into())}
@@ -488,6 +492,13 @@ pub fn verify(package: &str) -> Result<String> {
     let root = store::root()?;
     let conn = connect(&root)?;
     let generation = current(&conn, &package.parse()?)?;
+    verify_generation(&root, &conn, &generation)
+}
+pub(super) fn verify_generation(
+    root: &Path,
+    conn: &Connection,
+    generation: &str,
+) -> Result<String> {
     let mut stmt = conn.prepare(
         "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
     )?;
@@ -505,11 +516,11 @@ pub fn verify(package: &str) -> Result<String> {
         for (kind, path) in [
             (
                 "view",
-                store::view_path(&root, &generation, &file.package, &file.path)?,
+                store::view_path(root, generation, &file.package, &file.path)?,
             ),
-            ("blob", store::blob_path(&root, &file.digest)),
+            ("blob", store::blob_path(root, &file.digest)),
         ] {
-            if let Err(e) = check(&root, &path, &file) {
+            if let Err(e) = check(root, &path, &file) {
                 errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
             }
         }
