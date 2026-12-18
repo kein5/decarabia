@@ -204,6 +204,7 @@ pub(super) fn build(
         .unwrap_or_else(|_| "store-owner".into());
     let mut nodes = vec![];
     let mut plan = Plan {
+        job: None,
         pins: vec![],
         tags: vec![],
         lock: String::new(),
