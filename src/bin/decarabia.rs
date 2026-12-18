@@ -34,6 +34,8 @@ fn run() -> Result<String, (u8, String)> {
         .collect::<Result<Vec<_>, _>>()?;
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     match args.as_slice() {
+        #[cfg(feature = "hub")]
+        ["search", name, args @ ..] => decarabia::hub::search_cli(name, args),
         ["--help"] => Ok(HELP.into()),
         ["--version"] => Ok(concat!("decarabia ", env!("CARGO_PKG_VERSION")).into()),
         ["resolve", project, bundle, lock, runtime, version, format] => offline::resolve(
