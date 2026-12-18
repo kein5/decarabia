@@ -2,7 +2,7 @@ use super::*;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{fs::File, io};
 
-fn regular(path: &Path) -> Result<bool> {
+pub(super) fn regular(path: &Path) -> Result<bool> {
     let meta = fs::symlink_metadata(path)?;
     #[cfg(windows)]
     {
@@ -18,7 +18,7 @@ fn regular(path: &Path) -> Result<bool> {
 }
 
 // Walk components under a private, user-controlled root before opening a file.
-fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
+pub(super) fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
     let mut dir = root.to_owned();
     for component in path.strip_prefix(root)?.components() {
         if !matches!(component, std::path::Component::Normal(_)) {
@@ -38,7 +38,7 @@ fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
     Ok(())
 }
 
-fn open(root: &Path, path: &Path) -> Result<File> {
+pub(super) fn open(root: &Path, path: &Path) -> Result<File> {
     directory(root, path.parent().unwrap(), false)?;
     if !regular(path)? {
         return Err(format!("expected regular file: {}", path.display()).into());
@@ -175,6 +175,9 @@ fn initialize(root: &Path) -> Result<Connection> {
  CREATE TABLE IF NOT EXISTS metadata(generation TEXT,package TEXT,kind TEXT,value TEXT,source TEXT,PRIMARY KEY(generation,package,kind,value,source));
  CREATE INDEX IF NOT EXISTS by_tag ON metadata(kind,value);
  CREATE TABLE IF NOT EXISTS user_tags(package TEXT,value TEXT,PRIMARY KEY(package,value));
+ CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,state TEXT,reserved INTEGER,generation TEXT);
+ CREATE TABLE IF NOT EXISTS targets(job TEXT,package TEXT,previous TEXT,PRIMARY KEY(job,package));
+ CREATE TABLE IF NOT EXISTS checkpoints(job TEXT,source TEXT,size INTEGER,digest TEXT,n INTEGER,etag TEXT,PRIMARY KEY(job,source));
  CREATE TABLE IF NOT EXISTS pins(
              package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
          CREATE TABLE IF NOT EXISTS generations(
@@ -199,7 +202,7 @@ fn check(root: &Path, path: &Path, file: &Artifact) -> Result<()> {
     Ok(())
 }
 
-fn sync_directory(path: &Path) -> io::Result<()> {
+pub(super) fn sync_directory(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     File::open(path)?.sync_all()?;
     #[cfg(not(unix))]
@@ -236,11 +239,12 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
     Ok(())
 }
 
-fn check_space(root: &Path, plan: &Plan) -> Result<()> {
+fn check_space(root: &Path, plan: &Plan, reserved: u64) -> Result<()> {
     let files = plan.files.iter().map(|f| (&f.digest, f.size));
     let mut verified = std::collections::HashSet::new();
     // Avoid an extra pass over large blobs when even an empty store fits.
-    if crate::capacity::estimate(files.clone(), &verified)?.fits(space::available(root)?, 0) {
+    if crate::capacity::estimate(files.clone(), &verified)?.fits(space::available(root)?, reserved)
+    {
         return Ok(());
     }
     for file in &plan.files {
@@ -252,7 +256,7 @@ fn check_space(root: &Path, plan: &Plan) -> Result<()> {
     }
     let estimate = crate::capacity::estimate(files, &verified)?;
     let free = space::available(root)?;
-    if !estimate.fits(free, 0) {
+    if !estimate.fits(free, reserved) {
         return Err(format!(
             "NO_SPACE: need {} bytes, {free} available at {}. Free space and retry import.",
             estimate.required,
@@ -278,7 +282,7 @@ pub(super) fn publish(plan: &Plan, source: &Path) -> Result<String> {
     })
 }
 
-fn disk_full(error: &(dyn Error + 'static)) -> bool {
+pub(super) fn disk_full(error: &(dyn Error + 'static)) -> bool {
     error
         .downcast_ref::<io::Error>()
         .is_some_and(|e| e.kind() == io::ErrorKind::StorageFull)
@@ -317,7 +321,18 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
             params![key[0], key[1], digest.to_string()],
         )?;
     }
-    check_space(&root, plan)?;
+    if let Some(id) = &plan.job {
+        let conflict:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM targets LEFT JOIN current USING(package) WHERE job=? AND previous IS NOT current.generation)",[id],|r|r.get(0))?;
+        if conflict {
+            return Err("registration changed: replan required".into());
+        }
+    }
+    let reserved: i64 = tx.query_row(
+        "SELECT coalesce(sum(reserved),0) FROM jobs WHERE id IS NOT ?",
+        [&plan.job],
+        |r| r.get(0),
+    )?;
+    check_space(&root, plan, reserved.try_into()?)?;
     let generation: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
     let job = root.join("staging").join(&generation);
     directory(&root, job.parent().unwrap(), true)?;
@@ -415,6 +430,8 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
             )?;
         }
         tags::index(&tx, &generation, &plan.tags)?;
+        if let Some(id) = &plan.job
+            && tx.execute("UPDATE jobs SET state='installed',reserved=0,generation=? WHERE id=? AND state='materializing'",params![generation,id])?!=1{return Err("inactive job".into())}
         tx.commit()?;
         Ok(())
     })();

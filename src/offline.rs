@@ -31,6 +31,7 @@ struct Artifact {
 }
 
 struct Plan {
+    job: Option<String>,
     tags: Vec<tags::Tag>,
     pins: Vec<(PackageId, PackageVersion, Sha256Digest)>,
     lock: String,
@@ -156,3 +157,6 @@ impl std::fmt::Display for Mismatch {
 impl Error for Mismatch {}
 
 pub use registry::{DatabaseError, list, path, verify};
+
+#[cfg(feature = "hub")]
+pub mod transfer;
