@@ -79,6 +79,16 @@ rmdir "$volume"
 - SQLite の登録、list、path が変わらず、既存世代の verify が通る。未完成のビューや作業ファイルが残らず、残った blob と規約文のハッシュが一致する。
 - 空きを戻すと同じ import で両パッケージが新しい世代を指し、verify が通る。
 
+## 6. 配布用アーカイブを作る
+
+依存、機能フラグ、対象環境、Rust 版の変更時と配布前に、固定版の Rust でリポジトリ直下から `cargo fetch --locked`、`python3 docs/notices.py`（Python 3.11 以上）を実行する。Linux GNU と Windows GNU・MSVC（いずれも x86-64）の `cargo tree --locked --target <target> -e normal` と [第三者告知](../THIRD-PARTY-NOTICES.txt) を照合する。新しいクレートの原文、追加の権利表示、Unicode データの版、[Rust 標準ライブラリの告知](../COPYRIGHT-library.html)と例外条項を確認し、必要なら生成処理を直して再生成する。両ファイルの差分を依存や Rust 版の変更と一緒にコミットする。
+
+各対象のビルド環境で次を行う。
+
+1. `cargo build --release --locked` で作成した `target/release/decarabia`（Windows は `decarabia.exe`）を空の配布用ディレクトリに置く。実際のツールチェーンでリンクしたランタイムの追加告知を確認する。Windows GNU では WinLibs の MinGW-w64 CRT の採用オブジェクトを同じ版のソースと照合してから配布を判断する。
+2. 直下の `LICENSE`、`THIRD-PARTY-NOTICES.txt`、`COPYRIGHT-library.html` を実行ファイルと同じ場所にコピーし、必要な追加告知を含めて固める（Windows は ZIP）。`tests/fixtures` は含めない。
+3. 別の空ディレクトリに展開し、3件の文書が元ファイルと一致し、フィクスチャがないことを確認する。展開した実行ファイルで `--version` と [オフラインデモ](../README.md#offline-demo)を試す。デモの入力はソースツリーから用意する。
+
 ## スキルの出典
 
 poteto-modeを含むpstackのスキルを使う作業を始めるたびに、[エージェント用のツール](agent-tools.md)に記載した固定版を取得する。
