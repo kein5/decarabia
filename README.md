@@ -112,4 +112,4 @@ The [initial proposal](docs/proposal.md) explains the scope of the project. The 
 
 ## License
 
-The [MIT License](LICENSE) covers Decarabia itself. Models, related files, and external libraries each have their own terms.
+The [MIT License](LICENSE) covers Decarabia itself. See the [third-party notices](THIRD-PARTY-NOTICES.txt) and [Rust standard library notices](COPYRIGHT-library.html) for external libraries. Models and related files have their own terms.
