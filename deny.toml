@@ -9,6 +9,8 @@ include-dev = true
 allow = ["MIT", "Apache-2.0"]
 confidence-threshold = 0.93
 exceptions = [
+    # Identifier tables for serde_derive in the trycmd test dependency graph.
+    { crate = "unicode-ident@1.0.27", allow = ["Unicode-3.0"] },
     # Normalization data used only for comparing manifest paths.
     { crate = "unicode-normalization@0.1.26", allow = ["Unicode-3.0"] },
 ]

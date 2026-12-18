@@ -20,3 +20,6 @@ hub = ["dep:curl", "dep:jzon"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
+
+[dev-dependencies]
+trycmd = { version = "=1.2.1", default-features = false, features = ["diff"] }
