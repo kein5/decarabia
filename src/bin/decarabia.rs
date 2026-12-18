@@ -12,6 +12,9 @@ const HELP: &str = "Usage: decarabia --help | --version
        decarabia tag add|remove PACKAGE TAG
        decarabia path PACKAGE
        decarabia verify PACKAGE
+       decarabia remove PACKAGE [--project OWNER]
+       decarabia doctor
+       decarabia gc [--dry-run]
        With feature hub:
        decarabia search NAME [--task T] [--language L] [--license ID] [--size RANGE]
        decarabia info REPO[@SHA]
@@ -86,6 +89,11 @@ fn run() -> Result<String, (u8, String)> {
                 unknown,
             );
         }
+        ["remove", id] => offline::remove(id, None),
+        ["remove", id, "--project", owner] => offline::remove(id, Some(owner)),
+        ["doctor"] => offline::doctor(),
+        ["gc"] => offline::gc(false),
+        ["gc", "--dry-run"] => offline::gc(true),
         ["list", filters @ ..] => offline::filtered(filters),
         ["tag", op @ ("add" | "remove"), package, value] => {
             offline::tag(package, value, *op == "add").map(|_| String::new())

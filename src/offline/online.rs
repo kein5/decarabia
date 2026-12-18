@@ -42,6 +42,7 @@ fn finish(job: &Job, mut plan: Plan) -> Result<String> {
         }
     }
     let generation = registry::publish(&plan, &root.join("staging").join(&job.id))?;
+    let _ = fs::remove_dir(root.join("staging").join(&job.id));
     Ok(format!(
         "{}lock {}\ninstalled {generation}",
         plan.summary,

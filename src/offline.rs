@@ -1,4 +1,7 @@
 //! Resolve a trusted local bundle and publish verified generations.
+mod clone;
+mod lifecycle;
+pub use lifecycle::{doctor, gc, remove};
 mod plan;
 mod registry;
 mod space;
@@ -31,6 +34,8 @@ struct Artifact {
 }
 
 struct Plan {
+    owner: String,
+    roots: Vec<String>,
     job: Option<String>,
     tags: Vec<tags::Tag>,
     pins: Vec<(PackageId, PackageVersion, Sha256Digest)>,

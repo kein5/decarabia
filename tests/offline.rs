@@ -475,3 +475,43 @@ fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
     let db = rusqlite::Connection::open(d.0.join("a/db.sqlite3")).unwrap();
     assert_eq!(db.query_row("SELECT count(*) FROM jobs JOIN current USING(generation) WHERE state='installed' AND reserved=0",[],|r|r.get::<_,i64>(0)).unwrap(),2);
 }
+
+#[test]
+fn remove_keeps_shared_blobs_and_gc_obeys_dry_run() {
+    let d = Demo::new("collection");
+    let digest = d.resolve();
+    d.import("a", &digest, 0);
+    d.run("a", &["tag", "add", "demo/ja-asr", "saved"], 0);
+    fs::remove_file(d.0.join("lock")).unwrap();
+    let p = d.0.join("project");
+    fs::write(
+        &p,
+        fs::read_to_string(&p).unwrap().replace("voice", "second"),
+    )
+    .unwrap();
+    let second = d.resolve();
+    d.import("a", &second, 0);
+    d.run("a", &["remove", "demo/ja-asr"], 2);
+    d.run("a", &["remove", "demo/ja-asr", "--project", "voice"], 0);
+    let preview = d.run("a", &["gc", "--dry-run"], 0);
+    assert!(preview.contains("blobs 0 bytes"), "{preview}");
+    assert_eq!(fs::read_dir(d.0.join("a/views")).unwrap().count(), 2);
+    assert_eq!(d.run("a", &["gc"], 0), preview);
+    assert_eq!(fs::read_dir(d.0.join("a/views")).unwrap().count(), 1);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+    d.run("a", &["remove", "demo/ja-asr"], 0);
+    assert!(d.run("a", &["list"], 0).is_empty());
+    assert!(d.run("a", &["gc"], 0).contains("blobs 71 bytes"));
+    d.import("a", &second, 0);
+    assert!(
+        d.run("a", &["list", "--tag", "saved"], 0)
+            .contains("demo/ja-asr")
+    );
+    let view = d.run("a", &["path", "demo/ja-asr"], 0);
+    fs::write(Path::new(&view).join("asr/model.onnx"), b"broken").unwrap();
+    let report = d.run("a", &["doctor"], 0);
+    assert!(
+        report.contains("damaged") && !report.contains("blob demo/"),
+        "{report}"
+    );
+}

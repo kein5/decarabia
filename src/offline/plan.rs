@@ -204,6 +204,12 @@ pub(super) fn build(
         .unwrap_or_else(|_| "store-owner".into());
     let mut nodes = vec![];
     let mut plan = Plan {
+        owner: project.id.clone(),
+        roots: project
+            .requirements
+            .iter()
+            .map(|r| r.id.to_string())
+            .collect(),
         job: None,
         pins: vec![],
         tags: vec![],
