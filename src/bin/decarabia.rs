@@ -8,7 +8,8 @@ use std::{
 const HELP: &str = "Usage: decarabia --help | --version
        decarabia resolve PROJECT BUNDLE LOCK RUNTIME VERSION FORMAT
        decarabia import PROJECT BUNDLE LOCK SOURCE [--accept LOCK_SHA256 [--accept-unknown LOCK_SHA256]]
-       decarabia list
+       decarabia list [--task T] [--language L] [--tag TAG] [--hub-tag TAG]
+       decarabia tag add|remove PACKAGE TAG
        decarabia path PACKAGE
        decarabia verify PACKAGE
 
@@ -59,7 +60,10 @@ fn run() -> Result<String, (u8, String)> {
                 unknown,
             );
         }
-        ["list"] => offline::list(),
+        ["list", filters @ ..] => offline::filtered(filters),
+        ["tag", op @ ("add" | "remove"), package, value] => {
+            offline::tag(package, value, *op == "add").map(|_| String::new())
+        }
         ["path", id] => offline::path(id),
         ["verify", id] => return offline::verify(id).map_err(|e| failure(e, 5)),
         _ => return Err(usage()),

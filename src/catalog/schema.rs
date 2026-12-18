@@ -183,7 +183,7 @@ fn package(table: &Table) -> Result<(), PinError> {
         table,
         "package",
         &[("id", Text), ("version", Text), ("tasks", NonBlankTexts)],
-        &[("languages", NonBlankTexts)],
+        &[("languages", NonBlankTexts), ("hub_tags", NonBlankTexts)],
     )
 }
 

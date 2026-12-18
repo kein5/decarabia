@@ -2,6 +2,8 @@
 mod plan;
 mod registry;
 mod space;
+mod tags;
+pub use tags::{filtered, tag};
 
 use crate::{
     integrity::Sha256Digest,
@@ -29,6 +31,7 @@ struct Artifact {
 }
 
 struct Plan {
+    tags: Vec<tags::Tag>,
     pins: Vec<(PackageId, PackageVersion, Sha256Digest)>,
     lock: String,
     files: Vec<Artifact>,
