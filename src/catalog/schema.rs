@@ -279,7 +279,7 @@ fn artifact(table: &Table) -> Result<(), PinError> {
     )
 }
 
-fn is_hub_repo(repo: &str) -> bool {
+pub(crate) fn is_hub_repo(repo: &str) -> bool {
     let valid_part = |part: &str| {
         (1..=96).contains(&part.len())
             && !part.starts_with(['.', '-'])

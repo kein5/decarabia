@@ -12,6 +12,11 @@ const HELP: &str = "Usage: decarabia --help | --version
        decarabia tag add|remove PACKAGE TAG
        decarabia path PACKAGE
        decarabia verify PACKAGE
+       With feature hub:
+       decarabia search NAME [--task T] [--language L] [--license ID] [--size RANGE]
+       decarabia info REPO[@SHA]
+       decarabia install REPO[@SHA] DIR ID VERSION RUNTIME RUNTIME_VERSION FORMAT [--file PATH=ROLE] [--accept HASH] [--accept-unknown HASH]
+       decarabia sync PROJECT BUNDLE LOCK --accept HASH [--accept-unknown HASH]
 
 BUNDLE contains catalog/*.toml and terms/*.txt. SOURCE contains a directory
 per manifest stem. Review the terms before accepting the printed lock digest.
@@ -36,6 +41,25 @@ fn run() -> Result<String, (u8, String)> {
     match args.as_slice() {
         #[cfg(feature = "hub")]
         ["search", name, args @ ..] => decarabia::hub::search_cli(name, args),
+        #[cfg(feature = "hub")]
+        ["info", reference] => decarabia::hub::inspect(reference).map(|i| i.summary()),
+        #[cfg(feature = "hub")]
+        ["install" | "sync", ..] => {
+            return online(&args).map_err(|e| {
+                let m = e.to_string();
+                let code = if m.contains("CONSENT_REQUIRED")
+                    || m.contains("UNKNOWN_TERMS")
+                    || m.contains("approval")
+                {
+                    3
+                } else if m.contains("INTEGRITY_MISMATCH") {
+                    5
+                } else {
+                    4
+                };
+                (code, m)
+            });
+        }
         ["--help"] => Ok(HELP.into()),
         ["--version"] => Ok(concat!("decarabia ", env!("CARGO_PKG_VERSION")).into()),
         ["resolve", project, bundle, lock, runtime, version, format] => offline::resolve(
@@ -93,4 +117,71 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(feature = "hub")]
+fn online(args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
+    use offline::online::{Approval, Selection, install, sync};
+    let mut consent = Approval::default();
+    let mut roles = std::collections::BTreeMap::new();
+    let (prefix, opts) = args.split_at(
+        args.iter()
+            .position(|a| a.starts_with("--"))
+            .unwrap_or(args.len()),
+    );
+    for pair in opts.chunks(2) {
+        match pair {
+            ["--accept", v] if consent.accept.is_none() => consent.accept = Some(v),
+            ["--accept-unknown", v] if consent.unknown.is_none() => consent.unknown = Some(v),
+            ["--file", v] if args[0] == "install" => {
+                let (path, role) = v.rsplit_once('=').ok_or("expected path=role")?;
+                if roles.insert(path.into(), role.into()).is_some() {
+                    return Err("duplicate file selection".into());
+                }
+            }
+            _ => return Err("invalid install option".into()),
+        }
+    }
+    let mut last = None;
+    let mut progress = |p: offline::transfer::Progress<'_>| {
+        let mark = (p.received / 1048576, p.total);
+        if last != Some(mark) {
+            let _ = writeln!(io::stderr(), "{} {}/{}", p.job, p.received, p.total);
+            last = Some(mark);
+        }
+        true
+    };
+    match prefix {
+        [
+            "install",
+            reference,
+            dir,
+            package,
+            version,
+            runtime,
+            runtime_version,
+            format,
+        ] => install(
+            dir.as_ref(),
+            &Selection {
+                reference,
+                package,
+                version,
+                runtime,
+                runtime_version,
+                format,
+                roles,
+            },
+            consent,
+            &mut progress,
+        ),
+        ["sync", project, bundle, lock] => sync(
+            project.as_ref(),
+            bundle.as_ref(),
+            lock.as_ref(),
+            consent,
+            &mut progress,
+        ),
+        _ => Err(HELP.into()),
+    }
 }
