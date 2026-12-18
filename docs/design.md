@@ -280,6 +280,8 @@ TOML はインストール計画の入力に限定する。独自の配布アー
 
 2026-12-18 判断セット399で、既存のnpmコマンドとの衝突を避けるため、CLI名をクレート名と同じ `decarabia` に決めた。
 
+同日、けいちゃんが日本の J-PlatPat、米国の USPTO、WIPO Global Brand Database の公式記録を読み方の揺れも含めて照会し、製品名 Decarabia に該当する記録は見つからなかった。日本では DECA（登録第5717673号、第42類）が存続中だったため、CLI 名は `deca` に戻さず `decarabia` を維持することにした。
+
 ### Naming
 
 Decarabia is a recursive acronym for **Decarabia's Engine for Content-Addressed Assets: Retrieval, Archiving, Bundling, Integrity, Attestation**.
