@@ -68,6 +68,13 @@ impl ManifestPins {
     /// Check schema fields, package identity and variant IDs here. The caller
     /// must validate the complete manifest before admitting it to the catalog.
     pub fn pin(&mut self, bytes: &[u8]) -> Result<&Sha256Digest, PinError> {
+        let (id, version, _) = Self::parse(bytes)?;
+        self.record(id, version, Sha256Digest::from_bytes(bytes))
+    }
+
+    pub(crate) fn parse(
+        bytes: &[u8],
+    ) -> Result<(PackageId, PackageVersion, toml::Table), PinError> {
         let text = str::from_utf8(bytes).map_err(|_| PinError::InvalidToml)?;
         let table = text
             .parse::<toml::Table>()
@@ -91,7 +98,15 @@ impl ManifestPins {
             .and_then(|s| s.parse().ok())
             .ok_or(PinError::InvalidVersion)?;
         schema::validate_fields(&table)?;
-        let digest = Sha256Digest::from_bytes(bytes);
+        Ok((id, version, table))
+    }
+
+    pub(crate) fn record(
+        &mut self,
+        id: PackageId,
+        version: PackageVersion,
+        digest: Sha256Digest,
+    ) -> Result<&Sha256Digest, PinError> {
         if self
             .get(&id, &version)
             .is_some_and(|prior| prior != &digest)

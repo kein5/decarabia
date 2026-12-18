@@ -4,7 +4,7 @@
 
 - ステータス: RFC / 初期草案 v0.1
 - 作成日: 2026-12-12
-- プロジェクト名・CLI名: Decarabia / `deca`
+- プロジェクト名・CLI名: Decarabia / `decarabia`
 - ライセンス: MIT（ソフトウェア本体のみ。モデル・外部ライブラリの条件は別途適用）
 - 対象: Linux / Windows を優先、macOS は後続
 - 実装言語: Rust
@@ -72,14 +72,14 @@ ASTAROT の README では、ASR、TTS、RVC、翻訳などのモデル取得時�
 ### 5.1 CLI ユーザー
 
 ```bash
-deca search --task asr --language ja
-deca info community/example-asr
-deca install community/example-asr --variant gguf-q4
-deca list
-deca path community/example-asr --role weights
-deca verify community/example-asr
-deca update community/example-asr --dry-run
-deca gc --dry-run
+decarabia search --task asr --language ja
+decarabia info community/example-asr
+decarabia install community/example-asr --variant gguf-q4
+decarabia list
+decarabia path community/example-asr --role weights
+decarabia verify community/example-asr
+decarabia update community/example-asr --dry-run
+decarabia gc --dry-run
 ```
 
 パッケージ ID、バリアント、コマンドは仕様例であり、実在する公開カタログではない。
@@ -105,9 +105,9 @@ version = "^1.0"
 ```
 
 ```bash
-deca resolve --project decarabia.toml
-deca sync --project decarabia.toml --locked
-deca paths --project decarabia.toml --json
+decarabia resolve --project decarabia.toml
+decarabia sync --project decarabia.toml --locked
+decarabia paths --project decarabia.toml --json
 ```
 
 ### 5.3 複数PC・ホームラボ（後続）
@@ -504,4 +504,4 @@ decarabia/
 
 **結論:** Decarabia は「モデルを取得するツール」ではなく、「モデルを安全・再現可能に依存資産として管理するレイヤー」を目指す。最初の成功条件は ASTAROT のモデル管理を壊さず簡素化できることと、ASTAROT を使っていない利用者にも CLI 単体で価値があることの両立である。
 
-初期提案後に名称、ソフトウェア本体の MIT ライセンス、実装言語 Rust を決定した。CLI 名・スキーマは暫定。実装、実機性能測定、網羅的な競合・法務レビューは未実施。
+初期提案後に名称、ソフトウェア本体の MIT ライセンス、実装言語 Rust を決定した。判断セット399でCLI名を決定した。スキーマは暫定。実機性能測定と網羅的な競合・法務レビューは未実施。0.1.0で使える操作は[実行例](../README.md#offline-demo)を参照。

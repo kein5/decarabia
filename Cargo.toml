@@ -1,12 +1,17 @@
 [package]
 name = "decarabia"
-version = "0.1.0-dev"
+version = "0.1.0"
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/kein5/decarabia"
 description = "Manage local AI model packages"
 
 [dependencies]
 caseless = "0.2.2"
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
 sha2 = "0.11.3"
-toml = { version = "1.1", default-features = false, features = ["parse", "std", "serde"] }
+toml = { version = "1.1", default-features = false, features = ["display", "parse", "std", "serde"] }
 unicode-normalization = "0.1.26"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"

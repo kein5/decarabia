@@ -1,0 +1,365 @@
+use decarabia::{integrity::Sha256Digest, store};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+struct Demo(PathBuf);
+impl Drop for Demo {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+impl Demo {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("decarabia-{name}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        fs::write(
+            dir.join("project"),
+            r#"schema_version = 1
+[project]
+id = "voice"
+[[requirements]]
+id = "demo/ja-asr"
+variant = "onnx-cpu"
+version = "^1"
+"#,
+        )
+        .unwrap();
+        for file in [
+            "catalog/ja-asr.toml",
+            "catalog/logmel.toml",
+            "terms/ja-asr.txt",
+            "terms/logmel.txt",
+            "import/ja-asr/asr/config.json",
+            "import/ja-asr/asr/model.onnx",
+            "import/logmel/frontend.onnx",
+        ] {
+            let dest = dir.join(file);
+            fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            fs::copy(Path::new("tests/fixtures/demo").join(file), dest).unwrap();
+        }
+        Self(dir)
+    }
+    fn run(&self, home: &str, args: &[&str], code: i32) -> String {
+        let out = Command::new(env!("CARGO_BIN_EXE_decarabia"))
+            .current_dir(&self.0)
+            .env("DECARABIA_HOME", self.0.join(home))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+        String::from_utf8(if code == 0 { out.stdout } else { out.stderr })
+            .unwrap()
+            .trim()
+            .into()
+    }
+    fn resolve(&self) -> String {
+        let output = self.run(
+            "a",
+            &[
+                "resolve",
+                "project",
+                ".",
+                "lock",
+                "onnxruntime",
+                "1.18.0",
+                "onnx",
+            ],
+            0,
+        );
+        for item in [
+            "demo/ja-asr 1.2.0",
+            "demo/logmel 1.0.3",
+            "67109006",
+            "Compatible",
+            "CONSENT_REQUIRED demo/ja-asr",
+        ] {
+            assert!(output.contains(item), "{output}");
+        }
+        let hash = Sha256Digest::from_bytes(&fs::read(self.0.join("lock")).unwrap()).to_string();
+        assert!(output.contains(&hash));
+        hash
+    }
+    fn import(&self, home: &str, hash: &str, code: i32) -> String {
+        self.run(
+            home,
+            &["import", "project", ".", "lock", "import", "--accept", hash],
+            code,
+        )
+    }
+}
+#[test]
+fn reproduce_and_check_two_independent_stores() {
+    let d = Demo::new("roundtrip");
+    let hash = d.resolve();
+    for home in ["a", "b"] {
+        assert!(
+            d.run(home, &["import", "project", ".", "lock", "import"], 3)
+                .contains("CONSENT_REQUIRED")
+        );
+        assert!(!d.0.join(home).join("blobs").exists());
+        d.import(home, &hash, 0);
+        let list = d.run(home, &["list"], 0);
+        assert!(list.contains("demo/logmel 1.0.3") && list.contains("demo/ja-asr 1.2.0"));
+        d.run(home, &["verify", "demo/ja-asr"], 0);
+        for (name, file) in [
+            ("ja-asr", "asr/model.onnx"),
+            ("ja-asr", "asr/config.json"),
+            ("logmel", "frontend.onnx"),
+        ] {
+            let dir = PathBuf::from(d.run(home, &["path", &format!("demo/{name}")], 0));
+            assert!(dir.is_absolute());
+            assert_eq!(
+                fs::read(dir.join(file)).unwrap(),
+                fs::read(d.0.join("import").join(name).join(file)).unwrap()
+            );
+        }
+    }
+    let view = PathBuf::from(d.run("a", &["path", "demo/logmel"], 0)).join("frontend.onnx");
+    let mut bytes = fs::read(&view).unwrap();
+    let blob = store::blob_path(&d.0.join("a"), &Sha256Digest::from_bytes(&bytes));
+    bytes[0] ^= 1;
+    fs::write(&view, &bytes).unwrap();
+    assert_ne!(fs::read(&blob).unwrap(), bytes);
+    assert!(
+        d.run("a", &["verify", "demo/ja-asr"], 5)
+            .contains("demo/logmel/frontend.onnx")
+    );
+    fs::write(&view, fs::read(&blob).unwrap()).unwrap();
+    fs::write(blob, bytes).unwrap();
+    assert!(d.run("a", &["verify", "demo/logmel"], 5).contains("blob"));
+    d.run("b", &["verify", "demo/ja-asr"], 0);
+}
+#[test]
+fn bad_last_file_never_becomes_visible() {
+    let d = Demo::new("bad");
+    let hash = d.resolve();
+    let file = d.0.join("import/logmel/frontend.onnx");
+    let mut bytes = fs::read(&file).unwrap();
+    let blob = store::blob_path(&d.0.join("a"), &Sha256Digest::from_bytes(&bytes));
+    bytes[0] ^= 1;
+    fs::write(file, bytes).unwrap();
+    assert!(d.import("a", &hash, 5).contains("frontend.onnx"));
+    assert!(!blob.exists());
+    assert_eq!(d.run("a", &["list"], 0), "");
+    d.run("a", &["path", "demo/ja-asr"], 2);
+}
+
+#[test]
+fn stale_inputs_and_wrong_approval_cannot_publish() {
+    let d = Demo::new("stale");
+    let hash = d.resolve();
+    d.import("a", "wrong", 3);
+    for file in ["lock", "project", "catalog/logmel.toml", "terms/ja-asr.txt"] {
+        let path = d.0.join(file);
+        let original = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("{original}\n# changed")).unwrap();
+        d.import("a", &hash, 2);
+        fs::write(path, original).unwrap();
+    }
+    assert!(!d.0.join("a/blobs").exists());
+    d.import("a", &hash, 0);
+    d.run("a", &["import", "project", ".", "lock", "import"], 3);
+}
+
+#[test]
+fn incompatible_dependency_or_cycle_leaves_no_lock() {
+    let d = Demo::new("incompatible");
+    let path = d.0.join("catalog/logmel.toml");
+    let manifest = fs::read_to_string(&path).unwrap();
+    for (changed, reason) in [
+        (manifest.replace("x86_64", "other"), "Incompatible"),
+        (manifest.replace(">=1.18.0", ">1.18.0"), "Incompatible"),
+        (
+            format!(
+                "{manifest}\n[[variants.dependencies]]\nrole='back'\nid='demo/ja-asr'\nversion='^1'\nvariant='onnx-cpu'\n"
+            ),
+            "dependency cycle",
+        ),
+    ] {
+        fs::write(&path, changed).unwrap();
+        let error = d.run(
+            "a",
+            &[
+                "resolve",
+                "project",
+                ".",
+                "lock",
+                "onnxruntime",
+                "1.18.0",
+                "onnx",
+            ],
+            2,
+        );
+        assert!(
+            error.contains(reason) && error.contains("demo/logmel"),
+            "{error}"
+        );
+        assert!(!d.0.join("lock").exists());
+    }
+}
+
+#[test]
+fn interrupted_registration_preserves_previous_generation() {
+    let d = Demo::new("rollback");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let old = d.run("a", &["path", "demo/ja-asr"], 0);
+    let list = d.run("a", &["list"], 0);
+    // Force a transaction failure after the view rename, before registration.
+    let db = rusqlite::Connection::open(store::database_path(&d.0.join("a"))).unwrap();
+    db.execute_batch("CREATE TRIGGER interrupt BEFORE INSERT ON current BEGIN SELECT RAISE(ABORT,'interrupted'); END;").unwrap();
+    assert!(d.import("a", &hash, 4).contains("interrupted"));
+    assert_eq!(d.run("a", &["list"], 0), list);
+    assert_eq!(d.run("a", &["path", "demo/ja-asr"], 0), old);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+}
+
+#[test]
+fn changed_release_cannot_replace_an_installed_pin() {
+    let d = Demo::new("pins");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let old = d.run("a", &["list"], 0);
+    fs::remove_file(d.0.join("lock")).unwrap();
+    let path = d.0.join("catalog/logmel.toml");
+    let changed = format!("{}\n# edited", fs::read_to_string(&path).unwrap());
+    fs::write(path, changed).unwrap();
+    let next = d.resolve();
+    assert!(d.import("a", &next, 2).contains("demo/logmel"));
+    assert_eq!(d.run("a", &["list"], 0), old);
+}
+
+#[test]
+fn file_terms_on_the_highest_matching_release_need_explicit_approval() {
+    let d = Demo::new("scope");
+    fs::write(d.0.join("project"),"schema_version=1\n[project]\nid='test'\n[[requirements]]\nid='demo/logmel'\nversion='^1'\nvariant='onnx-cpu'").unwrap();
+    let original = fs::read_to_string(d.0.join("catalog/logmel.toml")).unwrap();
+    let body = b"Terms for this file only";
+    let digest = Sha256Digest::from_bytes(body);
+    fs::write(d.0.join(format!("terms/{digest}.txt")), body).unwrap();
+    fs::write(d.0.join("catalog/new.toml"),format!("{}\n[variants.artifacts.license]\nexpression='MIT'\nurl='https://example.org/file'\ntext_sha256='{digest}'\nrequires_acceptance=true\nredistribution='unknown'\n",original.replace("1.0.3","1.1.0"))).unwrap();
+    fs::copy(d.0.join("terms/logmel.txt"), d.0.join("terms/new.txt")).unwrap();
+    fs::rename(d.0.join("import/logmel"), d.0.join("import/new")).unwrap();
+    let summary = d.run(
+        "a",
+        &[
+            "resolve",
+            "project",
+            ".",
+            "lock",
+            "onnxruntime",
+            "1.18.0",
+            "onnx",
+        ],
+        0,
+    );
+    assert!(summary.contains("demo/logmel 1.1.0") && summary.contains("Terms for this file only"));
+    let denied = d.run("a", &["import", "project", ".", "lock", "import"], 3);
+    assert!(denied.contains("frontend.onnx"));
+    let hash = Sha256Digest::from_bytes(&fs::read(d.0.join("lock")).unwrap()).to_string();
+    d.import("a", &hash, 0);
+    assert!(d.run("a", &["list"], 0).contains("demo/logmel 1.1.0"));
+}
+
+#[cfg(unix)]
+#[test]
+fn store_link_cannot_redirect_a_blob_write() {
+    let d = Demo::new("links");
+    let hash = d.resolve();
+    fs::create_dir(d.0.join("outside")).unwrap();
+    fs::create_dir(d.0.join("a")).unwrap();
+    std::os::unix::fs::symlink(d.0.join("outside"), d.0.join("a/blobs")).unwrap();
+    d.import("a", &hash, 4);
+    assert!(fs::read_dir(d.0.join("outside")).unwrap().next().is_none());
+    assert!(d.run("a", &["list"], 0).is_empty());
+}
+
+#[test]
+fn insufficient_space_precedes_staging_and_preserves_registrations() {
+    let d = Demo::new("capacity");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let list = d.run("a", &["list"], 0);
+    fs::remove_file(d.0.join("lock")).unwrap();
+    let manifest = d.0.join("catalog/ja-asr.toml");
+    let changed = fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("1.2.0", "1.2.1")
+        .replacen("size = 22", "size = 4000000000000000000", 1)
+        .replace("27d14745", "37d14745");
+    fs::write(manifest, changed).unwrap();
+    let output = d.run(
+        "a",
+        &[
+            "resolve",
+            "project",
+            ".",
+            "lock",
+            "onnxruntime",
+            "1.18.0",
+            "onnx",
+        ],
+        0,
+    );
+    let hash = output.split_whitespace().last().unwrap();
+    // Both stores need the new model twice and a copy of the other 49 bytes.
+    // Only the fresh store also needs the two unchanged blobs.
+    let required = 8_000_000_000_000_000_000_u64 + 64 * 1024 * 1024 + 49;
+    for (home, bytes) in [("a", required), ("b", required + 49)] {
+        let message = d.import(home, hash, 4);
+        assert!(
+            message.contains("NO_SPACE")
+                && message.contains(&bytes.to_string())
+                && message.contains("Free space and retry import"),
+            "{message}"
+        );
+    }
+    for name in ["terms", "blobs", "staging", "views"] {
+        assert!(!d.0.join("b").join(name).exists());
+    }
+    assert!(d.run("b", &["list"], 0).is_empty());
+    assert_eq!(d.run("a", &["list"], 0), list);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+}
+
+#[test]
+fn database_failure_is_a_store_error_for_every_reader() {
+    let d = Demo::new("database");
+    fs::create_dir_all(d.0.join("a/db.sqlite3")).unwrap();
+    for args in [
+        &["list"][..],
+        &["path", "demo/ja-asr"],
+        &["verify", "demo/ja-asr"],
+    ] {
+        let error = d.run("a", args, 4);
+        assert!(
+            error.contains("invalid database file") && error.contains("db.sqlite3"),
+            "{error}"
+        );
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn long_database_and_journal_paths_work() {
+    let d = Demo::new("long");
+    let home = ["a".repeat(100), "b".repeat(100), "c".repeat(100)].join("\\");
+    let hash = d.resolve();
+    let generation = d.import(&home, &hash, 0);
+    assert!(d.0.join(&home).join("db.sqlite3").is_file());
+    assert!(
+        d.run(&home, &["verify", "demo/ja-asr"], 0)
+            .contains(&generation)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn excessive_component_length_is_distinct_from_denied_access() {
+    let d = Demo::new("component");
+    let error = d.run(&"x".repeat(256), &["list"], 4);
+    assert!(error.contains("path component too long"), "{error}");
+}

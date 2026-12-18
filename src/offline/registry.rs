@@ -1,0 +1,491 @@
+use super::*;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::{fs::File, io};
+
+fn regular(path: &Path) -> Result<bool> {
+    let meta = fs::symlink_metadata(path)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(format!("reparse point: {}", path.display()).into());
+        }
+    }
+    if meta.is_symlink() {
+        return Err(format!("unexpected link: {}", path.display()).into());
+    }
+    Ok(meta.is_file())
+}
+
+// Walk components under a private, user-controlled root before opening a file.
+fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
+    let mut dir = root.to_owned();
+    for component in path.strip_prefix(root)?.components() {
+        if !matches!(component, std::path::Component::Normal(_)) {
+            return Err("invalid directory".into());
+        }
+        dir.push(component);
+        if create
+            && let Err(e) = fs::create_dir(&dir)
+            && e.kind() != io::ErrorKind::AlreadyExists
+        {
+            return Err(e.into());
+        }
+        if regular(&dir)? || !dir.is_dir() {
+            return Err(format!("expected directory: {}", dir.display()).into());
+        }
+    }
+    Ok(())
+}
+
+fn open(root: &Path, path: &Path) -> Result<File> {
+    directory(root, path.parent().unwrap(), false)?;
+    if !regular(path)? {
+        return Err(format!("expected regular file: {}", path.display()).into());
+    }
+    Ok(File::open(path)?)
+}
+fn create(root: &Path, path: &Path) -> Result<File> {
+    directory(root, path.parent().unwrap(), true)?;
+    Ok(File::create_new(path)?)
+}
+
+/// An error opening or initializing the store, independent of the CLI operation.
+#[derive(Debug)]
+pub struct DatabaseError {
+    path: PathBuf,
+    cause: Box<dyn Error>,
+}
+
+impl std::fmt::Display for DatabaseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let io = self.cause.downcast_ref::<io::Error>();
+        let reason = match io {
+            Some(e) if e.kind() == io::ErrorKind::PermissionDenied => "access denied",
+            #[cfg(windows)]
+            Some(e) if e.raw_os_error() == Some(206) => "path too long, shorten DECARABIA_HOME",
+            _ => "open or initialization failed",
+        };
+        write!(
+            f,
+            "store database {}: {reason}: {}",
+            self.path.display(),
+            self.cause
+        )
+    }
+}
+
+impl Error for DatabaseError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(self.cause.as_ref())
+    }
+}
+
+fn connect(root: &Path) -> Result<Connection> {
+    initialize(root).map_err(|cause| {
+        Box::new(DatabaseError {
+            path: store::database_path(root),
+            cause,
+        }) as Box<dyn Error>
+    })
+}
+
+#[cfg(windows)]
+fn open_database(root: &Path) -> Result<Connection> {
+    use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
+
+    // canonicalize an existing directory to obtain an extended-length path
+    // even on hosts where the system long-path policy is disabled.
+    let root = root.canonicalize()?;
+    let db = store::database_path(&root);
+    if root
+        .join("db.sqlite3-journal")
+        .as_os_str()
+        .encode_wide()
+        .count()
+        >= 32767
+    {
+        return Err("database journal path too long, shorten DECARABIA_HOME".into());
+    }
+    match Connection::open_with_flags_and_vfs(&db, Default::default(), "win32-longpath") {
+        Ok(conn) => Ok(conn),
+        Err(error) => {
+            // SQLite collapses several OS errors into CANTOPEN. Ask Windows
+            // for the corresponding rights without creating a probe file.
+            if error.sqlite_error_code() == Some(rusqlite::ErrorCode::CannotOpen) {
+                if db.try_exists()? {
+                    File::options().read(true).write(true).open(db)?;
+                } else {
+                    const FILE_ADD_FILE: u32 = 2;
+                    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x02000000;
+                    File::options()
+                        .access_mode(FILE_ADD_FILE)
+                        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                        .open(root)?;
+                }
+            }
+            Err(error.into())
+        }
+    }
+}
+
+fn initialize(root: &Path) -> Result<Connection> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        // Extended paths still have a per-component limit on NTFS.
+        // Windows can report a generic invalid name for an overlong component.
+        for part in root.components() {
+            if let std::path::Component::Normal(name) = part
+                && name.encode_wide().count() > 255
+            {
+                return Err("path component too long, shorten each folder name in DECARABIA_HOME to 255 UTF-16 units or fewer".into());
+            }
+        }
+    }
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.recursive(true).create(root)?;
+    regular(root)?;
+    for name in [
+        "db.sqlite3",
+        "db.sqlite3-journal",
+        "db.sqlite3-wal",
+        "db.sqlite3-shm",
+    ] {
+        let path = root.join(name);
+        match fs::symlink_metadata(&path) {
+            Ok(_) if !regular(&path)? => {
+                return Err(format!("invalid database file: {}", path.display()).into());
+            }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    #[cfg(windows)]
+    let conn = open_database(root)?;
+    #[cfg(not(windows))]
+    let conn = Connection::open(store::database_path(root))?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS pins(
+             package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
+         CREATE TABLE IF NOT EXISTS generations(
+             generation TEXT PRIMARY KEY, lock_text TEXT NOT NULL, lock_hash TEXT NOT NULL,
+             accepted_by TEXT, installed_at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS packages(
+             generation TEXT, package TEXT, version TEXT, variant TEXT,
+             PRIMARY KEY(generation,package));
+         CREATE TABLE IF NOT EXISTS files(
+             generation TEXT, package TEXT, path TEXT, size INTEGER, digest TEXT,
+             PRIMARY KEY(generation,package,path));
+         CREATE TABLE IF NOT EXISTS current(
+             package TEXT PRIMARY KEY,generation TEXT NOT NULL);",
+    )?;
+    Ok(conn)
+}
+
+fn check(root: &Path, path: &Path, file: &Artifact) -> Result<()> {
+    if !file.digest.verify_artifact(open(root, path)?, file.size)? {
+        return Err(Box::new(Mismatch(path.to_owned())));
+    }
+    Ok(())
+}
+
+fn sync_directory(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(path)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Result<()> {
+    let blob = store::blob_path(root, &file.digest);
+    directory(root, blob.parent().unwrap(), true)?;
+    if blob.try_exists()? {
+        check(root, &blob, file)?;
+    } else {
+        let part = job.join(format!("{}.part", file.digest));
+        let mut staging = create(root, &part)?;
+        let input = source.join(&file.import_dir).join(file.path.to_string());
+        let source_file = open(source, &input).map_err(|e| format!("{}: {e}", input.display()))?;
+        if !store::stage_import(source_file, &mut staging, file.size, &file.digest)? {
+            return Err(Box::new(Mismatch(input)));
+        }
+        drop(staging);
+
+        fs::rename(part, &blob)?;
+        sync_directory(blob.parent().unwrap())?;
+    }
+    let dest = job
+        .join("view")
+        .join(file.package.to_string())
+        .join(file.path.to_string());
+    let mut copy = create(root, &dest)?;
+    if !store::stage_import(open(root, &blob)?, &mut copy, file.size, &file.digest)? {
+        return Err(Box::new(Mismatch(dest)));
+    }
+    Ok(())
+}
+
+fn check_space(root: &Path, plan: &Plan) -> Result<()> {
+    let files = plan.files.iter().map(|f| (&f.digest, f.size));
+    let mut verified = std::collections::HashSet::new();
+    // Avoid an extra pass over large blobs when even an empty store fits.
+    if crate::capacity::estimate(files.clone(), &verified)?.fits(space::available(root)?, 0) {
+        return Ok(());
+    }
+    for file in &plan.files {
+        let path = store::blob_path(root, &file.digest);
+        if !verified.contains(&file.digest) && path.try_exists()? {
+            check(root, &path, file)?;
+            verified.insert(file.digest.clone());
+        }
+    }
+    let estimate = crate::capacity::estimate(files, &verified)?;
+    let free = space::available(root)?;
+    if !estimate.fits(free, 0) {
+        return Err(format!(
+            "NO_SPACE: need {} bytes, {free} available at {}. Free space and retry import.",
+            estimate.required,
+            root.display()
+        )
+        .into());
+    }
+    Ok(())
+}
+
+pub(super) fn publish(plan: &Plan, source: &Path) -> Result<String> {
+    let root = store::root()?;
+    publish_at(root.clone(), plan, source).map_err(|error| {
+        if disk_full(error.as_ref()) {
+            format!(
+                "NO_SPACE: {error} at {}. Free space and retry import.",
+                root.display()
+            )
+            .into()
+        } else {
+            error
+        }
+    })
+}
+
+fn disk_full(error: &(dyn Error + 'static)) -> bool {
+    error
+        .downcast_ref::<io::Error>()
+        .is_some_and(|e| e.kind() == io::ErrorKind::StorageFull)
+        || error
+            .downcast_ref::<rusqlite::Error>()
+            .is_some_and(|e| e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
+        || error.source().is_some_and(disk_full)
+}
+
+fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
+    let mut conn = connect(&root)?;
+    if conn.is_readonly("main")? {
+        return Err(format!(
+            "read-only store database: check write access to {}",
+            root.display()
+        )
+        .into());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut pins = crate::catalog::ManifestPins::default();
+    for (id, version, digest) in &plan.pins {
+        let key = [id.to_string(), version.to_string()];
+        let previous: Option<String> = tx
+            .query_row(
+                "SELECT digest FROM pins WHERE package=? AND version=?",
+                params![key[0], key[1]],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(old) = previous {
+            pins.record(id.clone(), version.clone(), old.parse()?)?;
+        }
+        pins.record(id.clone(), version.clone(), digest.clone())?;
+        tx.execute(
+            "INSERT OR IGNORE INTO pins VALUES(?,?,?)",
+            params![key[0], key[1], digest.to_string()],
+        )?;
+    }
+    check_space(&root, plan)?;
+    let generation: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+    let job = root.join("staging").join(&generation);
+    directory(&root, job.parent().unwrap(), true)?;
+    fs::create_dir(&job)?;
+    // Readers only see registrations after commit. A crash after rename can
+    // leave an unregistered directory, never a partially registered generation.
+    let result = (|| -> Result<()> {
+        for (digest, body) in &plan.texts {
+            let path = store::terms_path(&root, digest);
+            directory(&root, path.parent().unwrap(), true)?;
+            if !path.try_exists()? {
+                let tmp = job.join("terms");
+                let mut out = create(&root, &tmp)?;
+                out.write_all(body.as_bytes())?;
+                out.sync_all()?;
+                drop(out);
+
+                fs::rename(tmp, &path)?;
+            }
+            let mut bytes = vec![];
+            std::io::Read::read_to_end(&mut open(&root, &path)?, &mut bytes)?;
+            if Sha256Digest::from_bytes(&bytes) != *digest {
+                return Err(Box::new(Mismatch(path)));
+            }
+        }
+        for file in &plan.files {
+            materialize(&root, &job, source, file)?;
+            tx.execute(
+                "INSERT INTO files VALUES(?,?,?,?,?)",
+                params![
+                    generation,
+                    file.package.to_string(),
+                    file.path.to_string(),
+                    i64::try_from(file.size.get())?,
+                    file.digest.to_string()
+                ],
+            )?;
+        }
+        // Flush the nested directory entries as well as the file contents.
+        let mut dirs = std::collections::BTreeSet::new();
+        for file in &plan.files {
+            let dest = job
+                .join("view")
+                .join(file.package.to_string())
+                .join(file.path.to_string());
+            dirs.extend(
+                dest.ancestors()
+                    .skip(1)
+                    .take_while(|p| *p != job)
+                    .map(Path::to_owned),
+            );
+        }
+        for dir in dirs.iter().rev() {
+            sync_directory(dir)?;
+        }
+        let views = root.join("views");
+        directory(&root, &views, true)?;
+        fs::rename(job.join("view"), views.join(&generation))?;
+        sync_directory(&views)?;
+        sync_directory(&root)?;
+        let accepted = plan.required().first().map(|key| &key.user);
+        tx.execute(
+            "INSERT INTO generations VALUES(?,?,?,?,unixepoch())",
+            params![generation, plan.lock, plan.hash(), accepted],
+        )?;
+        for key in &plan.terms {
+            if key.scope != terms::Scope::Package {
+                continue;
+            }
+            let package = key.package.to_string();
+            tx.execute(
+                "INSERT INTO packages VALUES(?,?,?,?)",
+                params![
+                    generation,
+                    package,
+                    key.version.to_string(),
+                    key.variant.to_string()
+                ],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO current VALUES(?,?)",
+                params![package, generation],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    })();
+    let _ = fs::remove_dir_all(job);
+    result?;
+    Ok(generation)
+}
+
+/// List the latest registered generation of each package.
+pub fn list() -> Result<String> {
+    let conn = connect(&store::root()?)?;
+    let mut stmt = conn.prepare(
+        "SELECT package,version,variant,generation FROM current
+         JOIN packages USING(package,generation) ORDER BY package",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(format!(
+            "{} {} {} {}",
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?
+        ))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?.join("\n"))
+}
+fn current(conn: &Connection, id: &PackageId) -> Result<String> {
+    let generation: String = conn.query_row(
+        "SELECT generation FROM current WHERE package=?",
+        [id.to_string()],
+        |r| r.get(0),
+    )?;
+    if generation.len() != 32 || !generation.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid generation".into());
+    }
+    Ok(generation)
+}
+
+/// Return the package directory inside its most recent generation.
+pub fn path(package: &str) -> Result<String> {
+    let id: PackageId = package.parse()?;
+    let root = store::root()?;
+    let generation = current(&connect(&root)?, &id)?;
+    let dir = root.join("views").join(generation).join(package);
+    directory(&root, &dir, false)?;
+    Ok(dir
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "non-UTF-8 path")?)
+}
+
+/// Check the entire generation, including dependencies and CAS originals.
+pub fn verify(package: &str) -> Result<String> {
+    let root = store::root()?;
+    let conn = connect(&root)?;
+    let generation = current(&conn, &package.parse()?)?;
+    let mut stmt = conn.prepare(
+        "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
+    )?;
+    let mut rows = stmt.query([&generation])?;
+    let mut errors = vec![];
+    let mut count = 0;
+    while let Some(row) = rows.next()? {
+        let file = Artifact {
+            package: row.get::<_, String>(0)?.parse()?,
+            path: row.get::<_, String>(1)?.parse()?,
+            size: NonZeroU64::try_from(u64::try_from(row.get::<_, i64>(2)?)?)?,
+            digest: row.get::<_, String>(3)?.parse()?,
+            import_dir: String::new(),
+        };
+        for (kind, path) in [
+            (
+                "view",
+                store::view_path(&root, &generation, &file.package, &file.path)?,
+            ),
+            ("blob", store::blob_path(&root, &file.digest)),
+        ] {
+            if let Err(e) = check(&root, &path, &file) {
+                errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
+            }
+        }
+        count += 1;
+    }
+    if count == 0 {
+        return Err("empty generation".into());
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("\n").into());
+    }
+    Ok(format!("verified {count} files in {generation}"))
+}

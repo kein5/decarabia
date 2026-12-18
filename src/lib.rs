@@ -1,9 +1,10 @@
-//! Shared model package logic for deca and embedded applications.
+//! Shared model package logic for decarabia and embedded applications.
 
 pub mod capacity;
 pub mod catalog;
 pub mod integrity;
 pub mod manifest;
+pub mod offline;
 pub mod platform;
 pub mod repair;
 pub mod resolve;

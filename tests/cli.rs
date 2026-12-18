@@ -3,10 +3,13 @@ use std::process::Command;
 #[test]
 fn help_and_version_are_available() {
     for (flag, expected) in [
-        ("--help", "Usage: deca"),
-        ("--version", concat!("deca ", env!("CARGO_PKG_VERSION"))),
+        ("--help", "Usage: decarabia"),
+        (
+            "--version",
+            concat!("decarabia ", env!("CARGO_PKG_VERSION")),
+        ),
     ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_deca"))
+        let output = Command::new(env!("CARGO_BIN_EXE_decarabia"))
             .arg(flag)
             .output()
             .unwrap();
@@ -31,21 +34,21 @@ fn non_unicode_arguments_report_input_error_without_panicking() {
     let invalid = OsString::from_wide(&[0xd800]);
 
     for prefix in [None, Some("--help")] {
-        let output = Command::new(env!("CARGO_BIN_EXE_deca"))
+        let output = Command::new(env!("CARGO_BIN_EXE_decarabia"))
             .args(prefix)
             .arg(&invalid)
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2), "{output:?}");
         assert!(output.stdout.is_empty());
-        assert!(output.stderr.starts_with(b"Usage: deca"));
+        assert!(output.stderr.starts_with(b"Usage: decarabia"));
     }
 }
 
 #[test]
 fn invalid_invocations_report_input_error() {
     for args in [&[][..], &["unknown"], &["--help", "extra"]] {
-        let output = Command::new(env!("CARGO_BIN_EXE_deca"))
+        let output = Command::new(env!("CARGO_BIN_EXE_decarabia"))
             .args(args)
             .output()
             .unwrap();
@@ -64,7 +67,7 @@ fn broken_pipe() -> std::io::PipeWriter {
 #[test]
 fn closed_stdout_reports_failure_without_panicking() {
     for flag in ["--help", "--version"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_deca"))
+        let output = Command::new(env!("CARGO_BIN_EXE_decarabia"))
             .arg(flag)
             .stdout(broken_pipe())
             .output()
@@ -76,7 +79,7 @@ fn closed_stdout_reports_failure_without_panicking() {
 
 #[test]
 fn closed_stderr_preserves_the_input_error_status() {
-    let output = Command::new(env!("CARGO_BIN_EXE_deca"))
+    let output = Command::new(env!("CARGO_BIN_EXE_decarabia"))
         .arg("unknown")
         .stderr(broken_pipe())
         .output()

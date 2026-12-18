@@ -49,6 +49,36 @@ cog check origin/main..HEAD
 
 仕様や操作が変わったらテストと手順を一緒に更新する。プロジェクト用の検証スキルを作成した後は、`maintain-verification-skill` で対象機能の一覧と実際の挙動を突き合わせ、古い手順や検証漏れを直す。
 
+### Linux で import 中の容量不足を再現する
+
+[手動試験](disk-full.py)は専用の 256 MiB ボリュームを実際に満杯にする。Linux x86-64、Python 3、findmnt、strace（delay_exit 対応）が必要。一般ユーザーでリポジトリ直下から実行する。ソースとトレース用の一時ディレクトリは試験ボリュームの外に置く。
+
+管理者が用意した空の ext4 を使う場合は、マウント直下に試験ユーザーが書き込めることを確認し、次のパスを置き換える。共用領域は使わない。
+
+```sh
+cargo build --locked --offline
+python3 docs/disk-full.py /mnt/decarabia-test target/debug/decarabia
+```
+
+非特権ユーザー名前空間が使える環境では、同じバイナリで tmpfs も試せる。結果はファイルシステム別に記録する。
+
+```sh
+volume=$(mktemp -d)
+unshare -Ucm --keep-caps sh -ec '
+    mount -t tmpfs -o size=256m tmpfs "$1"
+    exec python3 docs/disk-full.py "$1" target/debug/decarabia
+' sh "$volume"
+rmdir "$volume"
+```
+
+空のストアと検証済みのストアで、まず空きを 80 MiB にして事前拒否を確認する。次に空きを戻し、見積もり後に staging の作業ディレクトリができた時点で別ファイルを確保する。strace は mkdir の復帰を遅らせるだけで、エラーは注入しない。残り 8 MiB で初回の blob、40 MiB で追加時の 32 MiB の blob に続くビューの複製を途中で失敗させる。
+
+合格には次のすべてが必要。試験が終了コード 0 で終わり、両方の `retry verified` が出たことを確認する。
+
+- 事前拒否と書き込み失敗がともに終了コード 4 で、`NO_SPACE`、対象パス、再実行の案内を表示する。途中失敗では同じ宛先で正の書き込みバイト数に続いて ENOSPC が出る。
+- SQLite の登録、list、path が変わらず、既存世代の verify が通る。未完成のビューや作業ファイルが残らず、残った blob と規約文のハッシュが一致する。
+- 空きを戻すと同じ import で両パッケージが新しい世代を指し、verify が通る。
+
 ## スキルの出典
 
 poteto-modeを含むpstackのスキルを使う作業を始めるたびに、[エージェント用のツール](agent-tools.md)に記載した固定版を取得する。
