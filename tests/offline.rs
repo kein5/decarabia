@@ -515,3 +515,31 @@ fn remove_keeps_shared_blobs_and_gc_obeys_dry_run() {
         "{report}"
     );
 }
+
+#[cfg(feature = "hub")]
+#[test]
+fn interrupted_online_publish_rebuilds_only_the_pending_view() {
+    let d = Demo::new("publish-job");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let before = d.run("a", &["path", "demo/ja-asr"], 0);
+    let db = rusqlite::Connection::open(d.0.join("a/db.sqlite3")).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_publish BEFORE INSERT ON current BEGIN SELECT RAISE(ABORT,'interrupt'); END;").unwrap();
+    let args = ["sync", "project", ".", "lock", "--accept", &hash];
+    d.run("a", &args, 4);
+    assert_eq!(d.run("a", &["path", "demo/ja-asr"], 0), before);
+    let abandoned: String = db
+        .query_row(
+            "SELECT generation FROM jobs WHERE state='interrupted' AND reserved=0",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let dir = d.0.join("a/views").join(&abandoned);
+    assert!(dir.exists());
+    assert!(d.run("a", &["doctor"], 0).contains(&abandoned));
+    db.execute_batch("DROP TRIGGER fail_publish").unwrap();
+    d.run("a", &args, 0);
+    assert!(!dir.exists() && Path::new(&before).exists());
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+}

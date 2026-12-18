@@ -1,6 +1,6 @@
 # Decarabia 初版設計案
 
-2026-12-18 · 判断セット391 · [0.1.0 の実行例](../README.md#offline-demo)
+2026-12-18 · 判断セット391 · [オフライン操作](../README.md#offline-use)
 
 ## 版ごとの範囲
 
