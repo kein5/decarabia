@@ -16,6 +16,15 @@ BUNDLE contains catalog/*.toml and terms/*.txt. SOURCE contains a directory
 per manifest stem. Review the terms before accepting the printed lock digest.
 Use DECARABIA_HOME to select an absolute, private local store.";
 
+fn failure(error: Box<dyn std::error::Error>, fallback: u8) -> (u8, String) {
+    let code = if error.is::<offline::DatabaseError>() {
+        4
+    } else {
+        fallback
+    };
+    (code, error.to_string())
+}
+
 fn run() -> Result<String, (u8, String)> {
     let usage = || (2, HELP.into());
     let args = env::args_os()
@@ -50,10 +59,10 @@ fn run() -> Result<String, (u8, String)> {
         }
         ["list"] => offline::list(),
         ["path", id] => offline::path(id),
-        ["verify", id] => return offline::verify(id).map_err(|e| (5, e.to_string())),
+        ["verify", id] => return offline::verify(id).map_err(|e| failure(e, 5)),
         _ => return Err(usage()),
     }
-    .map_err(|e| (2, e.to_string()))
+    .map_err(|e| failure(e, 2))
 }
 
 fn main() -> ExitCode {

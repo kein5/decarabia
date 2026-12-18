@@ -1,6 +1,7 @@
 //! Resolve a trusted local bundle and publish verified generations.
 mod plan;
 mod registry;
+mod space;
 
 use crate::{
     integrity::Sha256Digest,
@@ -134,4 +135,4 @@ impl std::fmt::Display for Mismatch {
 }
 impl Error for Mismatch {}
 
-pub use registry::{list, path, verify};
+pub use registry::{DatabaseError, list, path, verify};

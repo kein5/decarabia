@@ -50,7 +50,99 @@ fn create(root: &Path, path: &Path) -> Result<File> {
     Ok(File::create_new(path)?)
 }
 
+/// An error opening or initializing the store, independent of the CLI operation.
+#[derive(Debug)]
+pub struct DatabaseError {
+    path: PathBuf,
+    cause: Box<dyn Error>,
+}
+
+impl std::fmt::Display for DatabaseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let io = self.cause.downcast_ref::<io::Error>();
+        let reason = match io {
+            Some(e) if e.kind() == io::ErrorKind::PermissionDenied => "access denied",
+            #[cfg(windows)]
+            Some(e) if e.raw_os_error() == Some(206) => "path too long, shorten DECARABIA_HOME",
+            _ => "open or initialization failed",
+        };
+        write!(
+            f,
+            "store database {}: {reason}: {}",
+            self.path.display(),
+            self.cause
+        )
+    }
+}
+
+impl Error for DatabaseError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(self.cause.as_ref())
+    }
+}
+
 fn connect(root: &Path) -> Result<Connection> {
+    initialize(root).map_err(|cause| {
+        Box::new(DatabaseError {
+            path: store::database_path(root),
+            cause,
+        }) as Box<dyn Error>
+    })
+}
+
+#[cfg(windows)]
+fn open_database(root: &Path) -> Result<Connection> {
+    use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
+
+    // canonicalize an existing directory to obtain an extended-length path
+    // even on hosts where the system long-path policy is disabled.
+    let root = root.canonicalize()?;
+    let db = store::database_path(&root);
+    if root
+        .join("db.sqlite3-journal")
+        .as_os_str()
+        .encode_wide()
+        .count()
+        >= 32767
+    {
+        return Err("database journal path too long, shorten DECARABIA_HOME".into());
+    }
+    match Connection::open_with_flags_and_vfs(&db, Default::default(), "win32-longpath") {
+        Ok(conn) => Ok(conn),
+        Err(error) => {
+            // SQLite collapses several OS errors into CANTOPEN. Ask Windows
+            // for the corresponding rights without creating a probe file.
+            if error.sqlite_error_code() == Some(rusqlite::ErrorCode::CannotOpen) {
+                if db.try_exists()? {
+                    File::options().read(true).write(true).open(db)?;
+                } else {
+                    const FILE_ADD_FILE: u32 = 2;
+                    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x02000000;
+                    File::options()
+                        .access_mode(FILE_ADD_FILE)
+                        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                        .open(root)?;
+                }
+            }
+            Err(error.into())
+        }
+    }
+}
+
+fn initialize(root: &Path) -> Result<Connection> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        // Extended paths still have a per-component limit on NTFS.
+        // Windows can report a generic invalid name for an overlong component.
+        for part in root.components() {
+            if let std::path::Component::Normal(name) = part
+                && name.encode_wide().count() > 255
+            {
+                return Err("path component too long, shorten each folder name in DECARABIA_HOME to 255 UTF-16 units or fewer".into());
+            }
+        }
+    }
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -59,7 +151,6 @@ fn connect(root: &Path) -> Result<Connection> {
     }
     builder.recursive(true).create(root)?;
     regular(root)?;
-    let db = store::database_path(root);
     for name in [
         "db.sqlite3",
         "db.sqlite3-journal",
@@ -75,7 +166,10 @@ fn connect(root: &Path) -> Result<Connection> {
             _ => {}
         }
     }
-    let conn = Connection::open(db)?;
+    #[cfg(windows)]
+    let conn = open_database(root)?;
+    #[cfg(not(windows))]
+    let conn = Connection::open(store::database_path(root))?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS pins(
              package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
@@ -138,9 +232,43 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
     Ok(())
 }
 
+fn check_space(root: &Path, plan: &Plan) -> Result<()> {
+    let files = plan.files.iter().map(|f| (&f.digest, f.size));
+    let mut verified = std::collections::HashSet::new();
+    // Avoid an extra pass over large blobs when even an empty store fits.
+    if crate::capacity::estimate(files.clone(), &verified)?.fits(space::available(root)?, 0) {
+        return Ok(());
+    }
+    for file in &plan.files {
+        let path = store::blob_path(root, &file.digest);
+        if !verified.contains(&file.digest) && path.try_exists()? {
+            check(root, &path, file)?;
+            verified.insert(file.digest.clone());
+        }
+    }
+    let estimate = crate::capacity::estimate(files, &verified)?;
+    let free = space::available(root)?;
+    if !estimate.fits(free, 0) {
+        return Err(format!(
+            "NO_SPACE: need {} bytes, {free} available at {}",
+            estimate.required,
+            root.display()
+        )
+        .into());
+    }
+    Ok(())
+}
+
 pub(super) fn publish(plan: &Plan, source: &Path) -> Result<String> {
     let root = store::root()?;
     let mut conn = connect(&root)?;
+    if conn.is_readonly("main")? {
+        return Err(format!(
+            "read-only store database: check write access to {}",
+            root.display()
+        )
+        .into());
+    }
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut pins = crate::catalog::ManifestPins::default();
     for (id, version, digest) in &plan.pins {
@@ -161,6 +289,7 @@ pub(super) fn publish(plan: &Plan, source: &Path) -> Result<String> {
             params![key[0], key[1], digest.to_string()],
         )?;
     }
+    check_space(&root, plan)?;
     let generation: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
     let job = root.join("staging").join(&generation);
     directory(&root, job.parent().unwrap(), true)?;

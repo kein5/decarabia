@@ -276,3 +276,88 @@ fn store_link_cannot_redirect_a_blob_write() {
     assert!(fs::read_dir(d.0.join("outside")).unwrap().next().is_none());
     assert!(d.run("a", &["list"], 0).is_empty());
 }
+
+#[test]
+fn insufficient_space_precedes_staging_and_preserves_registrations() {
+    let d = Demo::new("capacity");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let list = d.run("a", &["list"], 0);
+    fs::remove_file(d.0.join("lock")).unwrap();
+    let manifest = d.0.join("catalog/ja-asr.toml");
+    let changed = fs::read_to_string(&manifest)
+        .unwrap()
+        .replace("1.2.0", "1.2.1")
+        .replacen("size = 22", "size = 4000000000000000000", 1)
+        .replace("27d14745", "37d14745");
+    fs::write(manifest, changed).unwrap();
+    let output = d.run(
+        "a",
+        &[
+            "resolve",
+            "project",
+            ".",
+            "lock",
+            "onnxruntime",
+            "1.18.0",
+            "onnx",
+        ],
+        0,
+    );
+    let hash = output.split_whitespace().last().unwrap();
+    // Both stores need the new model twice and a copy of the other 49 bytes.
+    // Only the fresh store also needs the two unchanged blobs.
+    let required = 8_000_000_000_000_000_000_u64 + 64 * 1024 * 1024 + 49;
+    for (home, bytes) in [("a", required), ("b", required + 49)] {
+        let message = d.import(home, hash, 4);
+        assert!(
+            message.contains("NO_SPACE") && message.contains(&bytes.to_string()),
+            "{message}"
+        );
+    }
+    for name in ["terms", "blobs", "staging", "views"] {
+        assert!(!d.0.join("b").join(name).exists());
+    }
+    assert!(d.run("b", &["list"], 0).is_empty());
+    assert_eq!(d.run("a", &["list"], 0), list);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+}
+
+#[test]
+fn database_failure_is_a_store_error_for_every_reader() {
+    let d = Demo::new("database");
+    fs::create_dir_all(d.0.join("a/db.sqlite3")).unwrap();
+    for args in [
+        &["list"][..],
+        &["path", "demo/ja-asr"],
+        &["verify", "demo/ja-asr"],
+    ] {
+        let error = d.run("a", args, 4);
+        assert!(
+            error.contains("invalid database file") && error.contains("db.sqlite3"),
+            "{error}"
+        );
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn long_database_and_journal_paths_work() {
+    let d = Demo::new("long");
+    let home = ["a".repeat(100), "b".repeat(100), "c".repeat(100)].join("\\");
+    let hash = d.resolve();
+    let generation = d.import(&home, &hash, 0);
+    assert!(d.0.join(&home).join("db.sqlite3").is_file());
+    assert!(
+        d.run(&home, &["verify", "demo/ja-asr"], 0)
+            .contains(&generation)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn excessive_component_length_is_distinct_from_denied_access() {
+    let d = Demo::new("component");
+    let error = d.run(&"x".repeat(256), &["list"], 4);
+    assert!(error.contains("path component too long"), "{error}");
+}
