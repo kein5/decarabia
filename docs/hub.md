@@ -51,7 +51,7 @@
 
 推定は候補を減らすのに使えるが、誤りが依存漏れや過剰取得を招く。空欄は調査途中の保存に向く。利用者に尋ねる案は特殊な構成に対応できるが、根拠のない回答で検証を代替できない。本文不一致なら停止。条件不明は問3に従う。再配布だけが unknown の場合とは区別する。
 
-たとえば [Xenova の翻訳モデル](https://huggingface.co/Xenova/opus-mt-ja-en/tree/1a906cfaaf7c8f4193f67f5885c082aa6dbd9d16/onnx)は ONNX が32件ある。encoder、decoder、結合版、量子化別に候補を並べ、必要な組と辞書・設定を個別に確認する。索引が指定する全分割片も確認対象。下書きでは追加、除外、role と配置の修正、取消を可能にし、修正後に不足と容量を再計算する。固定済みの計画をその場で編集しない。
+たとえば [Xenova の翻訳モデル](https://huggingface.co/Xenova/opus-mt-ja-en/tree/1a906cfaaf7c8f4193f67f5885c082aa6dbd9d16/onnx)は ONNX が32件ある。encoder、decoder、結合版、量子化別に候補を並べ、必要な組と辞書・設定を個別に確認する。索引が指定する全分割片も確認対象。下書きでは上流の相対配置を維持し、対象の追加・除外と role の修正を行う。変更後は容量を再計算する。固定済みの計画をその場で編集しない。
 
 [現行の検査](../src/catalog/schema.rs)が明示的に拒むのは形式名・拡張子の pkl と pickle。`.bin` は PyTorch にも CTranslate2 にもある。拡張子だけで採用せず、形式を確認できない重みや実行コードを候補から外す。pickle 系しかない場合も検索には残し、取得不可の理由と対応形式が必要なことを示す。
 
@@ -79,24 +79,28 @@
 
 ## タグの所有者と寿命
 
-種類と言語はマニフェスト、上流の観測値は固定した repo とコミット、利用者の整理用ラベルはローカルのパッケージ ID に帰属させる案。[現在の DB](../src/offline/registry.rs) の current は package ごとに一世代を指す。current の置換で利用者タグが消えないようにする。
+種類と言語はマニフェスト、上流の観測値は固定した repo とコミット、利用者の整理用ラベルはローカルのパッケージ ID に帰属させる。[現在の DB](../src/offline/registry.rs) の current は package ごとに一世代を指す。current の置換で利用者タグが消えないようにする。
 
-| 追加する表の一意キー案 | 書き込みと削除 |
+| 保存先の一意キー | 書き込みと削除 |
 |---|---|
-| manifest_tags(generation, package, kind, value) | tasks と languages を packages と同じトランザクションで索引化。世代回収時に削除 |
-| hub_tags(generation, package, repo, revision, kind, value) | 採用した出所ごとに pipeline_tag、library_name、カードの言語、tags の原文を区別。世代回収時に削除 |
+| metadata(generation, package, kind, value, source) | task・language は source を空にして packages と同じトランザクションで索引化。世代回収時に削除 |
+| 同じ metadata 表の kind=hub | source に repo@revision を記録し、Hub のタグ原文を保持。世代回収時に削除 |
 | user_tags(package, value) | 単一利用者ストア内で明示編集。版・世代の切替後も保持。最後の登録解除時は一覧から隠し、同じ ID の再登録で再表示。明示削除も用意する |
 
-利用者タグの保持は同じ ID が同じ信頼先に属する前提。名前空間の再割当てを許すなら信頼先もキーに加える。所有者単位の remove は他の登録に影響させない。旧世代の貸し出し中は世代の索引も残す。検索しただけの情報は登録済み世代に書き戻さない。
+利用者タグの保持は同じ ID が同じ信頼先に属する前提。名前空間の再割当てを許すなら信頼先もキーに加える。所有者単位の remove は他の登録に影響させない。lease 導入までは、使用中の古いパスを回収しないようにアプリを止めてから手動 GC を行う。検索しただけの情報は登録済み世代に書き戻さない。
 
-一覧は current と世代・package で結び、利用者タグだけ package で結ぶ。例として種類が asr、言語が ja、利用者タグが「配信用」の全条件を満たすものを絞る。同じ軸の複数候補は OR、軸間は AND。Hub の生タグ `ja` があっても言語を自動補完しない。欠落は「未分類」として検索可能にし、空文字とは区別する。旧 lock には tasks と languages がないため、元のマニフェストのハッシュを照合して補える場合だけ索引化する。
+一覧は current と世代・package で結び、利用者タグだけ package で結ぶ。例として種類が asr、言語が ja、利用者タグが「配信用」の全条件を満たすものを絞る。同じ軸の複数候補は OR、軸間は AND。Hub の生タグ `ja` があっても言語を自動補完しない。旧 lock には tasks と languages がないため、再登録するまでは分類の索引を作らない。
 
 問6に従い利用者タグは自由入力とする。編集時は空白だけの値を拒み、同じ値の再追加は一件に保つ。
 
-## 通信を任意機能にする案
+## 通信の任意機能
 
 通信と JSON の依存をまとめて既定で無効にする。同期の処理を ASTAROT のワーカーから呼び、進捗と取消を渡す。アプリが使う非同期ランタイムを API の型に含めない。
 
 匿名検索の試作では [curl 0.4.51](https://crates.io/crates/curl/0.4.51) と [serde_json 1.0.154](https://crates.io/crates/serde_json/1.0.154) が、現行依存と合わせても [許可ライセンスと重複版の検査](../deny.toml)を通った。比較した ureq と native-tls の組は unicode-ident の Unicode-3.0、ureq と rustls の組は ISC など、reqwest の blocking と native-tls の組は Unicode-3.0 と syn の重複版で止まった。いずれも2026年12月4日 00:00 UTC までに公開された版で試した。
 
-curl を次の検証候補とする。Linux で共有 libcurl に依存し、Windows では C のビルド環境も必要になる。4構成とも Windows GNU 向けにリンクできた。Windows 上の実行、MSVC でのリンク、配布物の告知は未確認。採用前に実際の TLS バックエンド、プロキシ、転送先と接続先の制御、取消動作を両 OS で検証する。
+全項目を検査すると serde_json 1.0.154 は RustSec の勧告3件に該当した。調査日の時点で修正版の公開から14日経っていなかった。json 0.12.4 も保守停止の勧告に該当した。このため実装では curl と [jzon 0.12.5](https://crates.io/crates/jzon/0.12.5) を組み合わせた。既定構成に依存を増やさず、hub 機能を含む cargo deny の全項目が通る。Linux では共有 libcurl、Windows では C のビルド環境が必要になる。実配布物の告知は公開前に別途検証する。
+
+## 受け入れの境界
+
+Linux x86_64 で [Silero VAD](https://huggingface.co/onnx-community/silero-vad/tree/e71cae966052b992a7eca6b17738916ce0eca4ec) の検索、MIT 本文の確認、8候補から int8 の選択、取得、登録、種類と利用者タグと出所付きタグの絞り込み、verify を確認した。Windows 実機の同じ試験は未確認。CI の合成データ試験とは分けて記録する。ゲート承認後の実通信も未確認。問12の受け入れはまだ完了していない。
