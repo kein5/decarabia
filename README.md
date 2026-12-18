@@ -24,7 +24,7 @@
 </p>
 
 > [!IMPORTANT]
-> The development CLI works offline. Supply a trusted local catalog, license texts, and model files. Downloads and recovery are planned for a later version.
+> The 0.1.0 CLI works offline. It does not fetch model files or license texts from the network. Supply a trusted local catalog, license texts, and model files. Downloads and recovery are planned for a later version.
 
 Copy a speech recognition model's weights to another PC and you may find that a dictionary is missing or a configuration file belongs to a different version.
 
@@ -77,7 +77,11 @@ Expect two packages in the same generation and three verified files. To reproduc
 
 For your own bundle, put one manifest per release in `catalog/NAME.toml`. Put the package license in `terms/NAME.txt` or `terms/SHA256.txt`. File licenses use `terms/SHA256.txt`. Put each artifact under `SOURCE/NAME/` at its manifest path. The lock includes the whole catalog snapshot. Use a new lock filename when inputs change.
 
-`import` creates a generation and updates the current path for each selected package. It can reuse verified blobs. `verify` checks every view file and blob in the named package's generation. Keep older paths if you need the original group of packages after another import.
+`import` creates a generation and updates the current path for each selected package. Before staging files it checks the available space on the store filesystem. It counts missing unique blobs, every new view copy and a 64 MiB margin. Only verified blobs count toward reuse. This check does not reserve space. A concurrent writer can still exhaust the disk. The store directory and database may already exist after a failed import.
+
+Failures opening or initializing the database and insufficient space (`NO_SPACE`) return exit code 4. Check the reported path and write permissions. On Windows, choose a shorter absolute `DECARABIA_HOME` if a path exceeds the filesystem limit. Use the same store for subsequent commands. Invalid arguments return 2, missing or incorrect approval returns 3, and content verification failures return 5.
+
+`verify` checks every view file and blob in the named package's generation. Keep older paths if you need the original group of packages after another import.
 
 ## Rust library
 
