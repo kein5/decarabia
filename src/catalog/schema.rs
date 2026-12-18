@@ -27,6 +27,7 @@ enum Kind {
     Objects(Section),
     HubRepo,
     HubRevision,
+    Origin,
     HttpsUrl,
     ArtifactFile,
 }
@@ -83,6 +84,8 @@ fn check(
             (HubRepo, Value::String(repo)) if is_hub_repo(repo) => {}
             // Check the full commit ID syntax offline. The source adapter must
             // still verify the requested commit when fetching the file.
+            (Origin, Value::String(value))
+                if matches!(value.as_str(), "first-download" | "hub-api") => {}
             (HubRevision, Value::String(id))
                 if id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {}
             (HttpsUrl, Value::String(url)) if has_https_source_shape(url) => {}
@@ -272,7 +275,7 @@ fn artifact(table: &Table) -> Result<(), PinError> {
             ("sha256", Digest),
             ("source", Object(source)),
         ],
-        &[("license", Object(license))],
+        &[("license", Object(license)), ("sha256_origin", Origin)],
     )
 }
 

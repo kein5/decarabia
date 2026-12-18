@@ -274,6 +274,14 @@ pub(super) fn build(
                 "  {path} {}",
                 text(file, "role").escape_debug()
             )?;
+            if let Some(origin) = file.get("sha256_origin") {
+                writeln!(
+                    plan.summary,
+                    "    sha256 {} ({})",
+                    text(file, "sha256"),
+                    origin.as_str().unwrap()
+                )?;
+            }
             plan.files.push(Artifact {
                 import_dir: release.name.clone(),
                 package: id.clone(),
@@ -283,6 +291,13 @@ pub(super) fn build(
             });
         }
         for (scope, terms) in licenses {
+            if terms.expression == crate::draft::UNKNOWN {
+                if !terms.requires_acceptance || terms.redistribution != Redistribution::Unknown {
+                    return Err("unknown terms require separate approval".into());
+                }
+                plan.summary
+                    .push_str("UNKNOWN_TERMS: separate approval required\n");
+            }
             let dir = bundle.join("terms");
             let mut path = dir.join(format!("{}.txt", terms.text_sha256));
             if scope == Scope::Package && !path.try_exists()? {

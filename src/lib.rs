@@ -2,6 +2,7 @@
 
 pub mod capacity;
 pub mod catalog;
+pub mod draft;
 pub mod integrity;
 pub mod manifest;
 pub mod offline;

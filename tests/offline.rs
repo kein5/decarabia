@@ -363,3 +363,50 @@ fn excessive_component_length_is_distinct_from_denied_access() {
     let error = d.run(&"x".repeat(256), &["list"], 4);
     assert!(error.contains("path component too long"), "{error}");
 }
+
+#[test]
+fn first_download_and_unknown_terms_are_auditable() {
+    let d = Demo::new("provenance");
+    let p = d.0.join("catalog/ja-asr.toml");
+    fs::write(
+        &p,
+        fs::read_to_string(&p)
+            .unwrap()
+            .replace("LicenseRef-Demo-ASR", "LicenseRef-Unknown")
+            .replace("denied", "unknown")
+            .replace(
+                "role = \"weights\"",
+                "role = \"weights\"\nsha256_origin = \"first-download\"",
+            ),
+    )
+    .unwrap();
+    let hash = d.resolve();
+    assert!(
+        fs::read_to_string(d.0.join("lock"))
+            .unwrap()
+            .contains("first-download")
+    );
+    assert!(d.import("a", &hash, 3).contains("UNKNOWN_TERMS"));
+    d.run(
+        "a",
+        &[
+            "import",
+            "project",
+            ".",
+            "lock",
+            "import",
+            "--accept",
+            &hash,
+            "--accept-unknown",
+            &hash,
+        ],
+        0,
+    );
+    let db = rusqlite::Connection::open(d.0.join("a/db.sqlite3")).unwrap();
+    assert_eq!(
+        db.query_row("SELECT lock_hash FROM unknown_approvals", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        hash
+    );
+}

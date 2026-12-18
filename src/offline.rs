@@ -89,6 +89,16 @@ pub fn import(
     source: &Path,
     accept: Option<&str>,
 ) -> std::result::Result<String, (u8, String)> {
+    import_approved(project, bundle, lock, source, accept, None)
+}
+pub fn import_approved(
+    project: &Path,
+    bundle: &Path,
+    lock: &Path,
+    source: &Path,
+    accept: Option<&str>,
+    accept_unknown: Option<&str>,
+) -> std::result::Result<String, (u8, String)> {
     let checked = || -> Result<Plan> {
         let bytes = fs::read_to_string(lock)?;
         let table = bytes.parse::<Table>()?;
@@ -111,6 +121,13 @@ pub fn import(
     }
     if !missing.is_empty() && accept.is_none() {
         return Err((3, missing));
+    }
+    if plan
+        .terms
+        .iter()
+        .any(|t| t.terms.expression == crate::draft::UNKNOWN)
+    {
+        crate::draft::approve(&plan.hash(), true, accept, accept_unknown).map_err(|e| (3, e))?;
     }
     registry::publish(&plan, source).map_err(|e| {
         (

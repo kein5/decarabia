@@ -7,7 +7,7 @@ use std::{
 
 const HELP: &str = "Usage: decarabia --help | --version
        decarabia resolve PROJECT BUNDLE LOCK RUNTIME VERSION FORMAT
-       decarabia import PROJECT BUNDLE LOCK SOURCE [--accept LOCK_SHA256]
+       decarabia import PROJECT BUNDLE LOCK SOURCE [--accept LOCK_SHA256 [--accept-unknown LOCK_SHA256]]
        decarabia list
        decarabia path PACKAGE
        decarabia verify PACKAGE
@@ -44,17 +44,19 @@ fn run() -> Result<String, (u8, String)> {
             format,
         ),
         ["import", project, bundle, lock, source, rest @ ..] => {
-            let accept = match rest {
-                [] => None,
-                ["--accept", digest] => Some(*digest),
+            let (accept, unknown) = match rest {
+                [] => (None, None),
+                ["--accept", digest] => (Some(*digest), None),
+                ["--accept", digest, "--accept-unknown", other] => (Some(*digest), Some(*other)),
                 _ => return Err(usage()),
             };
-            return offline::import(
+            return offline::import_approved(
                 project.as_ref(),
                 bundle.as_ref(),
                 lock.as_ref(),
                 source.as_ref(),
                 accept,
+                unknown,
             );
         }
         ["list"] => offline::list(),
