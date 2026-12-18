@@ -250,7 +250,7 @@ fn check_space(root: &Path, plan: &Plan) -> Result<()> {
     let free = space::available(root)?;
     if !estimate.fits(free, 0) {
         return Err(format!(
-            "NO_SPACE: need {} bytes, {free} available at {}",
+            "NO_SPACE: need {} bytes, {free} available at {}. Free space and retry import.",
             estimate.required,
             root.display()
         )
@@ -261,6 +261,30 @@ fn check_space(root: &Path, plan: &Plan) -> Result<()> {
 
 pub(super) fn publish(plan: &Plan, source: &Path) -> Result<String> {
     let root = store::root()?;
+    publish_at(root.clone(), plan, source).map_err(|error| {
+        if disk_full(error.as_ref()) {
+            format!(
+                "NO_SPACE: {error} at {}. Free space and retry import.",
+                root.display()
+            )
+            .into()
+        } else {
+            error
+        }
+    })
+}
+
+fn disk_full(error: &(dyn Error + 'static)) -> bool {
+    error
+        .downcast_ref::<io::Error>()
+        .is_some_and(|e| e.kind() == io::ErrorKind::StorageFull)
+        || error
+            .downcast_ref::<rusqlite::Error>()
+            .is_some_and(|e| e.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
+        || error.source().is_some_and(disk_full)
+}
+
+fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
     let mut conn = connect(&root)?;
     if conn.is_readonly("main")? {
         return Err(format!(

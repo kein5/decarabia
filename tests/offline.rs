@@ -311,7 +311,9 @@ fn insufficient_space_precedes_staging_and_preserves_registrations() {
     for (home, bytes) in [("a", required), ("b", required + 49)] {
         let message = d.import(home, hash, 4);
         assert!(
-            message.contains("NO_SPACE") && message.contains(&bytes.to_string()),
+            message.contains("NO_SPACE")
+                && message.contains(&bytes.to_string())
+                && message.contains("Free space and retry import"),
             "{message}"
         );
     }
