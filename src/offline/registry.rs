@@ -171,7 +171,8 @@ fn initialize(root: &Path) -> Result<Connection> {
     #[cfg(not(windows))]
     let conn = Connection::open(store::database_path(root))?;
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS pins(
+        "CREATE TABLE IF NOT EXISTS unknown_approvals(generation TEXT,package TEXT,scope TEXT,lock_hash TEXT,actor TEXT,approved_at INTEGER);
+ CREATE TABLE IF NOT EXISTS pins(
              package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
          CREATE TABLE IF NOT EXISTS generations(
              generation TEXT PRIMARY KEY, lock_text TEXT NOT NULL, lock_hash TEXT NOT NULL,
@@ -380,6 +381,18 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
             params![generation, plan.lock, plan.hash(), accepted],
         )?;
         for key in &plan.terms {
+            if key.terms.expression == crate::draft::UNKNOWN {
+                tx.execute(
+                    "INSERT INTO unknown_approvals VALUES(?,?,?,?,?,unixepoch())",
+                    params![
+                        generation,
+                        key.package.to_string(),
+                        format!("{:?}", key.scope),
+                        plan.hash(),
+                        key.user
+                    ],
+                )?;
+            }
             if key.scope != terms::Scope::Package {
                 continue;
             }
