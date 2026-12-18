@@ -5,12 +5,12 @@ use std::{
     process::ExitCode,
 };
 
-const HELP: &str = "Usage: deca --help | --version
-       deca resolve PROJECT BUNDLE LOCK RUNTIME VERSION FORMAT
-       deca import PROJECT BUNDLE LOCK SOURCE [--accept LOCK_SHA256]
-       deca list
-       deca path PACKAGE
-       deca verify PACKAGE
+const HELP: &str = "Usage: decarabia --help | --version
+       decarabia resolve PROJECT BUNDLE LOCK RUNTIME VERSION FORMAT
+       decarabia import PROJECT BUNDLE LOCK SOURCE [--accept LOCK_SHA256]
+       decarabia list
+       decarabia path PACKAGE
+       decarabia verify PACKAGE
 
 BUNDLE contains catalog/*.toml and terms/*.txt. SOURCE contains a directory
 per manifest stem. Review the terms before accepting the printed lock digest.
@@ -34,7 +34,7 @@ fn run() -> Result<String, (u8, String)> {
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
     match args.as_slice() {
         ["--help"] => Ok(HELP.into()),
-        ["--version"] => Ok(concat!("deca ", env!("CARGO_PKG_VERSION")).into()),
+        ["--version"] => Ok(concat!("decarabia ", env!("CARGO_PKG_VERSION")).into()),
         ["resolve", project, bundle, lock, runtime, version, format] => offline::resolve(
             project.as_ref(),
             bundle.as_ref(),
@@ -77,7 +77,10 @@ fn main() -> ExitCode {
         && let Err(error) = writeln!(io::stdout(), "{output}")
     {
         if error.kind() != io::ErrorKind::BrokenPipe {
-            let _ = writeln!(io::stderr(), "deca: failed to write to stdout: {error}");
+            let _ = writeln!(
+                io::stderr(),
+                "decarabia: failed to write to stdout: {error}"
+            );
         }
         return ExitCode::FAILURE;
     }

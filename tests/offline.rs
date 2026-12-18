@@ -13,7 +13,7 @@ impl Drop for Demo {
 }
 impl Demo {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("deca-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("decarabia-{name}-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         fs::write(
             dir.join("project"),
@@ -43,7 +43,7 @@ version = "^1"
         Self(dir)
     }
     fn run(&self, home: &str, args: &[&str], code: i32) -> String {
-        let out = Command::new(env!("CARGO_BIN_EXE_deca"))
+        let out = Command::new(env!("CARGO_BIN_EXE_decarabia"))
             .current_dir(&self.0)
             .env("DECARABIA_HOME", self.0.join(home))
             .args(args)

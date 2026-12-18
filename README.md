@@ -37,8 +37,8 @@ Use the Rust version in [mise.toml](mise.toml) and a C compiler for bundled SQLi
 ```sh
 cargo build --locked
 cargo test --locked
-cargo run --locked --bin deca -- --help
-cargo run --locked --bin deca -- --version
+cargo run --locked --bin decarabia -- --help
+cargo run --locked --bin decarabia -- --version
 ```
 
 ## Offline demo
@@ -60,17 +60,17 @@ id = "demo/ja-asr"
 version = "^1"
 variant = "onnx-cpu"
 TOML
-deca resolve decarabia.toml "$demo" decarabia.lock onnxruntime 1.18.0 onnx
+decarabia resolve decarabia.toml "$demo" decarabia.lock onnxruntime 1.18.0 onnx
 ```
 
 Check the two selected versions and both license texts. The empty store estimate includes 71 bytes for blobs, 71 for copies, and a 64 MiB reserve. If you accept every required item, paste the lock digest printed by `resolve` at the prompt.
 
 ```sh
 read -r -p 'Lock SHA-256: ' digest
-deca import decarabia.toml "$demo" decarabia.lock "$demo/import" --accept "$digest"
-deca list
-deca path demo/ja-asr
-deca verify demo/ja-asr
+decarabia import decarabia.toml "$demo" decarabia.lock "$demo/import" --accept "$digest"
+decarabia list
+decarabia path demo/ja-asr
+decarabia verify demo/ja-asr
 ```
 
 Expect two packages in the same generation and three verified files. To reproduce the setup on another PC with the same target, copy the project, lock, and demo directory unchanged. Run the import there with your own approval. Use a private local store on one filesystem.

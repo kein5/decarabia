@@ -1,4 +1,4 @@
-//! Shared model package logic for deca and embedded applications.
+//! Shared model package logic for decarabia and embedded applications.
 
 pub mod capacity;
 pub mod catalog;
