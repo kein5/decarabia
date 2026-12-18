@@ -241,6 +241,8 @@ CLI が出すパスは照会時点の情報。長時間使うアプリは Rust �
 
 ## 6. 次版以降の配布元との境界
 
+Hub の検索結果と固定計画の照合、再開試験、タグの保存については[検討案](hub.md)を参照。
+
 | 既存の仕組み | 委ねること | Decarabia が保持すること |
 |---|---|---|
 | [Hugging Face Hub](https://huggingface.co/docs/huggingface_hub/en/guides/download) | リポジトリ、リビジョン指定、認証、ファイル配信。既存[キャッシュ](https://huggingface.co/docs/huggingface_hub/en/guides/manage-cache)は明示 import で読み取るだけ | 固定コミットとファイル名、取得結果の SHA-256、異なる配布元を結ぶ依存辺。ETag や Xet の識別子をファイル SHA-256 に読み替えない |
