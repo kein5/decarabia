@@ -14,9 +14,9 @@ toml = { version = "1.1", default-features = false, features = ["display", "pars
 unicode-normalization = "0.1.26"
 
 curl = { version = "=0.4.51", optional = true }
-serde_json = { version = "=1.0.154", optional = true }
+jzon = { version = "=0.12.5", optional = true }
 [features]
-hub = ["dep:curl", "dep:serde_json"]
+hub = ["dep:curl", "dep:jzon"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"

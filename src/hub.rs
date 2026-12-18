@@ -1,6 +1,6 @@
 //! Synchronous Hub discovery. Search never sends credentials.
 pub(crate) mod http;
-use serde_json::Value;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Default)]
@@ -60,22 +60,23 @@ pub fn search(query: &Query) -> Result<Page> {
 }
 pub fn page(params: &str) -> Result<Page> {
     let (body, next) = http::metadata(&format!("https://huggingface.co/api/models?{params}"))?;
-    let rows: Vec<Value> = serde_json::from_slice(&body)?;
+    let rows = jzon::parse(std::str::from_utf8(&body)?)?;
+    if !rows.is_array() {
+        return Err("invalid search response".into());
+    }
     let mut hits = vec![];
-    for v in rows {
+    for v in rows.members() {
         hits.push(Hit {
             id: v["id"].as_str().ok_or("missing repo")?.into(),
             task: v["pipeline_tag"].as_str().map(String::from),
-            gated: match &v["gated"] {
-                Value::Bool(false) => "public",
-                Value::String(mode) if mode == "auto" || mode == "manual" => mode,
+            gated: match v["gated"].as_str() {
+                _ if v["gated"].as_bool() == Some(false) => "public",
+                Some(mode) if mode == "auto" || mode == "manual" => mode,
                 _ => "unknown",
             }
             .into(),
             tags: v["tags"]
-                .as_array()
-                .into_iter()
-                .flatten()
+                .members()
                 .filter_map(|t| t.as_str().map(String::from))
                 .collect(),
         })
