@@ -456,3 +456,22 @@ fn tag_namespaces_and_generation_switch() {
     d.run("a", &["tag", "remove", "demo/ja-asr", "配信用"], 0);
     assert!(d.run("a", &["list", "--tag", "配信用"], 0).is_empty());
 }
+
+#[cfg(feature = "hub")]
+#[test]
+fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
+    let d = Demo::new("sync");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let cmd = ["sync", "project", ".", "lock"];
+    assert!(d.run("a", &cmd, 3).contains("CONSENT_REQUIRED"));
+    d.run(
+        "a",
+        &["sync", "project", ".", "lock", "--accept", "wrong"],
+        3,
+    );
+    d.run("a", &["sync", "project", ".", "lock", "--accept", &hash], 0);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+    let db = rusqlite::Connection::open(d.0.join("a/db.sqlite3")).unwrap();
+    assert_eq!(db.query_row("SELECT count(*) FROM jobs JOIN current USING(generation) WHERE state='installed' AND reserved=0",[],|r|r.get::<_,i64>(0)).unwrap(),2);
+}

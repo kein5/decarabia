@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::{cell::RefCell, fs::File, io::Seek};
 
-pub struct Download<'a> {
+pub(super) struct Download<'a> {
     pub url: &'a str,
     pub size: NonZeroU64,
     pub expected: Option<&'a Sha256Digest>,
@@ -58,7 +58,7 @@ pub(super) fn recover_inactive(root: &Path, db: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub struct Job {
+pub(super) struct Job {
     pub(super) id: String,
     root: PathBuf,
     db: Connection,
@@ -69,6 +69,11 @@ fn reserve(free: u64, others: u64, need: u64) -> Result<()> {
         return Err("NO_SPACE: insufficient unreserved capacity".into());
     }
     Ok(())
+}
+impl Drop for Job {
+    fn drop(&mut self) {
+        let _=self.db.execute("UPDATE jobs SET reserved=0,state='interrupted' WHERE id=? AND state IN ('queued','downloading','verifying','materializing')",[&self.id]);
+    }
 }
 impl Job {
     /// Create or resume a job identified by the hash of its immutable inputs.

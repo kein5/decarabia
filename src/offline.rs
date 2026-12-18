@@ -159,4 +159,6 @@ impl Error for Mismatch {}
 pub use registry::{DatabaseError, list, path, verify};
 
 #[cfg(feature = "hub")]
+pub mod online;
+#[cfg(feature = "hub")]
 pub mod transfer;

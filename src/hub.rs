@@ -130,3 +130,6 @@ fn filters_are_encoded() {
         "pipeline_tag=translation&filter=ja&num_parameters=max%3A1B&filter=license%3Amit"
     ));
 }
+
+pub(crate) mod inventory;
+pub use inventory::{Inventory, inspect};
