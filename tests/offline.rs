@@ -410,3 +410,49 @@ fn first_download_and_unknown_terms_are_auditable() {
         hash
     );
 }
+
+#[test]
+fn tag_namespaces_and_generation_switch() {
+    let d = Demo::new("tags");
+    let p = d.0.join("catalog/ja-asr.toml");
+    fs::write(
+        &p,
+        fs::read_to_string(&p)
+            .unwrap()
+            .replace("languages =", "hub_tags = [\"fr\"]\nlanguages ="),
+    )
+    .unwrap();
+    let h = d.resolve();
+    d.import("a", &h, 0);
+    for _ in 0..2 {
+        d.run("a", &["tag", "add", "demo/ja-asr", "配信用"], 0);
+    }
+    assert!(
+        d.run(
+            "a",
+            &[
+                "list",
+                "--task",
+                "asr",
+                "--language",
+                "ja",
+                "--tag",
+                "配信用",
+                "--hub-tag",
+                "fr"
+            ],
+            0
+        )
+        .contains("@demo/ja-asr@")
+    );
+    assert!(d.run("a", &["list", "--language", "fr"], 0).is_empty());
+    d.import("a", &h, 0);
+    assert_eq!(
+        d.run("a", &["list", "--tag", "配信用"], 0)
+            .matches("配信用")
+            .count(),
+        1
+    );
+    d.run("a", &["tag", "remove", "demo/ja-asr", "配信用"], 0);
+    assert!(d.run("a", &["list", "--tag", "配信用"], 0).is_empty());
+}

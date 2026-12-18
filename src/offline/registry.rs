@@ -81,7 +81,7 @@ impl Error for DatabaseError {
     }
 }
 
-fn connect(root: &Path) -> Result<Connection> {
+pub(super) fn connect(root: &Path) -> Result<Connection> {
     initialize(root).map_err(|cause| {
         Box::new(DatabaseError {
             path: store::database_path(root),
@@ -172,6 +172,9 @@ fn initialize(root: &Path) -> Result<Connection> {
     let conn = Connection::open(store::database_path(root))?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS unknown_approvals(generation TEXT,package TEXT,scope TEXT,lock_hash TEXT,actor TEXT,approved_at INTEGER);
+ CREATE TABLE IF NOT EXISTS metadata(generation TEXT,package TEXT,kind TEXT,value TEXT,source TEXT,PRIMARY KEY(generation,package,kind,value,source));
+ CREATE INDEX IF NOT EXISTS by_tag ON metadata(kind,value);
+ CREATE TABLE IF NOT EXISTS user_tags(package TEXT,value TEXT,PRIMARY KEY(package,value));
  CREATE TABLE IF NOT EXISTS pins(
              package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
          CREATE TABLE IF NOT EXISTS generations(
@@ -411,6 +414,7 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
                 params![package, generation],
             )?;
         }
+        tags::index(&tx, &generation, &plan.tags)?;
         tx.commit()?;
         Ok(())
     })();
