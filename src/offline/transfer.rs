@@ -80,7 +80,7 @@ impl Job {
     pub fn begin(id: &Sha256Digest, packages: &[String]) -> Result<Self> {
         Self::begin_at(store::root()?, id, packages)
     }
-    fn begin_at(root: PathBuf, id: &Sha256Digest, packages: &[String]) -> Result<Self> {
+    pub(super) fn begin_at(root: PathBuf, id: &Sha256Digest, packages: &[String]) -> Result<Self> {
         let id = id.to_string();
         let mut db = registry::connect(&root)?;
         recover_inactive(&root, &db)?;
@@ -146,6 +146,14 @@ impl Job {
         Ok(())
     }
     pub fn fetch(&self, file: &Download, progress: &mut Observer) -> Result<Sha256Digest> {
+        self.fetch_with(file, progress, http::connection)
+    }
+    pub(super) fn fetch_with(
+        &self,
+        file: &Download,
+        progress: &mut Observer,
+        connect: impl Fn(&str) -> Result<curl::easy::Easy>,
+    ) -> Result<Sha256Digest> {
         let status: String =
             self.db
                 .query_row("SELECT state FROM jobs WHERE id=?", [&self.id], |r| {
@@ -155,7 +163,7 @@ impl Job {
             return Err("job not queued".into());
         }
         self.state("downloading")?;
-        self.download(file, progress).map_err(|e| {
+        self.download_with(file, progress, connect).map_err(|e| {
             if e.to_string() == "CANCELLED" {
                 let _ = self.cancel();
             } else {
@@ -168,7 +176,12 @@ impl Job {
             }
         })
     }
-    fn download(&self, file: &Download, progress: &mut Observer) -> Result<Sha256Digest> {
+    fn download_with(
+        &self,
+        file: &Download,
+        progress: &mut Observer,
+        connect: impl Fn(&str) -> Result<curl::easy::Easy>,
+    ) -> Result<Sha256Digest> {
         http::host(file.url)?;
         let size = file.size;
         if file.url.contains('?') {
@@ -237,7 +250,7 @@ impl Job {
             )?;
             Ok(())
         };
-        receive(
+        receive_with(
             file,
             &mut out,
             n.try_into()?,
@@ -250,6 +263,7 @@ impl Job {
                     total: size.get(),
                 })
             },
+            connect,
         )?;
         self.state("verifying")?;
         out.rewind()?;
@@ -303,6 +317,7 @@ struct Headers {
     range: Option<ContentRange>,
     encoded: bool,
     limit: String,
+    rate_limited: bool,
 }
 impl Headers {
     fn parse(&mut self, line: &[u8]) {
@@ -326,15 +341,23 @@ impl Headers {
         if let Some(v) = http::header(line, "content-encoding") {
             self.encoded = !v.eq_ignore_ascii_case("identity")
         }
-        for name in ["RateLimit", "Retry-After"] {
+        for name in [
+            "RateLimit",
+            "Retry-After",
+            "X-RateLimit-Remaining",
+            "X-RateLimit-Reset",
+        ] {
             if let Some(v) = http::header(line, name) {
+                if (name == "X-RateLimit-Remaining" && v == "0") || name == "Retry-After" {
+                    self.rate_limited = true;
+                }
                 self.limit.push_str(&format!(" {name} {v:?}"))
             }
         }
     }
 }
 
-fn redirect(origin: &str, from: &str, location: &str) -> Result<String> {
+pub(crate) fn redirect(origin: &str, from: &str, location: &str) -> Result<String> {
     let next = if location.starts_with('/') && !location.starts_with("//") {
         format!("https://{}{location}", http::host(from)?)
     } else {
@@ -342,34 +365,29 @@ fn redirect(origin: &str, from: &str, location: &str) -> Result<String> {
     };
     let h = http::host(&next)?;
     let source = http::host(origin)?;
-    if h != source
-        && !(source == "huggingface.co"
-            && matches!(
-                h,
-                "us.aws.cdn.hf.co"
-                    | "cdn-lfs.hf.co"
-                    | "cas-bridge.xethub.hf.co"
-                    | "cdn-lfs-us-1.hf.co"
-                    | "cdn-lfs-eu-1.hf.co"
-                    | "eu.aws.cdn.hf.co"
-            ))
-    {
+    let allowed_cdn = match source {
+        "huggingface.co" => matches!(
+            h,
+            "us.aws.cdn.hf.co"
+                | "cdn-lfs.hf.co"
+                | "cas-bridge.xethub.hf.co"
+                | "cdn-lfs-us-1.hf.co"
+                | "cdn-lfs-eu-1.hf.co"
+                | "eu.aws.cdn.hf.co"
+        ),
+        "github.com" | "api.github.com" => matches!(
+            h,
+            "release-assets.githubusercontent.com" | "objects.githubusercontent.com"
+        ),
+        _ => false,
+    };
+    if h != source && !allowed_cdn {
         return Err("unexpected redirect host".into());
     }
     Ok(next)
 }
 type Checkpoint<'a> = dyn FnMut(u64, Option<&str>) -> Result<()> + 'a;
 
-fn receive(
-    file: &Download,
-    out: &mut File,
-    n: u64,
-    tag: Option<String>,
-    save: &mut Checkpoint,
-    progress: &mut dyn FnMut(u64) -> bool,
-) -> Result<()> {
-    receive_with(file, out, n, tag, save, progress, http::connection)
-}
 fn receive_with(
     file: &Download,
     out: &mut File,
@@ -484,11 +502,17 @@ fn receive_with(
                     )?;
                     continue;
                 }
-                401 | 403 if hop > 0 && !renewed && http::host(&url)? != "huggingface.co" => {
+                401 | 403 if hop > 0 && !renewed && http::host(&url)? != http::host(file.url)? => {
                     renewed = true;
                     continue 'request;
                 }
-                401 | 403 => return Err("access denied: check Hub approval and HF_TOKEN".into()),
+                403 if r.rate_limited => {
+                    return Err(format!("RATE_LIMITED 403{}", r.limit).into());
+                }
+                401 | 403 if file.gated => {
+                    return Err("access denied: check Hub approval and HF_TOKEN".into());
+                }
+                401 | 403 => return Err(format!("access denied: HTTP {}", r.status).into()),
                 429 => return Err(format!("RATE_LIMITED 429{}", r.limit).into()),
                 200 | 206 | 416 | 0 => {}
                 code => return Err(format!("HTTP {code}").into()),
@@ -544,6 +568,18 @@ fn reservation_and_redirects() {
     let u = "https://huggingface.co/r/resolve/main/file";
     assert!(redirect(u, u, "https://untrusted.example/").is_err());
     assert!(redirect(u, u, "https://us.aws.cdn.hf.co/f").is_ok());
+    let gh = "https://github.com/org/repo/releases/download/v1.0.0/model.onnx";
+    assert!(
+        redirect(
+            gh,
+            gh,
+            "https://release-assets.githubusercontent.com/blob?sig=abc"
+        )
+        .is_ok()
+    );
+    assert!(redirect(gh, gh, "https://objects.githubusercontent.com/blob?sig=abc").is_ok());
+    assert!(redirect(gh, gh, "https://us.aws.cdn.hf.co/f").is_err());
+    assert!(redirect(gh, gh, "https://untrusted.example/blob").is_err());
 }
 
 #[cfg(test)]
@@ -642,6 +678,67 @@ mod tests {
             ],
         );
         assert!(req.iter().all(|r| r.contains("If-Range: \"a\"")));
+    }
+
+    #[test]
+    fn github_release_range_resume_and_signed_url_expiry() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let gh_redirect = "HTTP/1.1 302 Found\r\nLocation: https://release-assets.githubusercontent.com/asset/1?sig=EXPIRED_TOKEN\r\nContent-Length: 0\r\n\r\n";
+        let responses = vec![
+            gh_redirect,
+            "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n",
+            gh_redirect,
+            TAIL,
+        ];
+        let server = thread::spawn(move || {
+            let mut requests = vec![];
+            for reply in responses {
+                let (mut conn, _) = listener.accept().unwrap();
+                let mut input = String::new();
+                for line in BufReader::new(&conn).lines() {
+                    let line = line.unwrap();
+                    if line.is_empty() {
+                        break;
+                    }
+                    input += &line;
+                }
+                requests.push(input);
+                conn.write_all(reply.as_bytes()).unwrap();
+            }
+            requests
+        });
+        let path = std::env::temp_dir().join(format!("deca-gh-renew-{}", std::process::id()));
+        let mut out = File::create_new(&path).unwrap();
+        out.write_all(b"abcd").unwrap();
+        let f = Download {
+            url: "https://github.com/org/repo/releases/download/v1.0.0/model.onnx",
+            size: 6.try_into().unwrap(),
+            expected: None,
+            gated: false,
+        };
+        receive_with(
+            &f,
+            &mut out,
+            4,
+            Some("\"a\"".into()),
+            &mut |_, _| Ok(()),
+            &mut |_| true,
+            |_| {
+                let mut e = curl::easy::Easy::new();
+                e.proxy("")?;
+                e.url(&format!("http://{addr}/"))?;
+                Ok(e)
+            },
+        )
+        .unwrap();
+        drop(out);
+        assert_eq!(fs::read(&path).unwrap(), b"abcdef");
+        fs::remove_file(path).unwrap();
+        let reqs = server.join().unwrap();
+        assert_eq!(reqs.len(), 4);
+        assert!(reqs.iter().all(|r| r.contains("Range: bytes=4-")));
+        assert!(reqs.iter().all(|r| r.contains("If-Range: \"a\"")));
     }
 }
 
