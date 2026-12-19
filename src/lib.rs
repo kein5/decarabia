@@ -4,6 +4,8 @@ pub mod capacity;
 pub mod catalog;
 pub mod draft;
 #[cfg(feature = "hub")]
+pub mod github;
+#[cfg(feature = "hub")]
 pub mod hub;
 pub mod integrity;
 pub mod manifest;

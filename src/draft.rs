@@ -3,8 +3,47 @@ use crate::{integrity::Sha256Digest, manifest::RelativeFile};
 use std::collections::BTreeMap;
 
 pub const UNKNOWN: &str = "LicenseRef-Unknown";
+pub const RELEASE_TERMS: &str = "LicenseRef-GitHub-Release-Terms";
 pub const DISCLOSURE: &str =
     "UNKNOWN TERMS: no verified license text. This acknowledgement grants no rights.";
+
+/// Three-tier origin of an artifact's SHA-256 digest.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum HashProvenance {
+    /// Guaranteed by the distribution protocol itself (such as a content-addressed digest).
+    SourceGuaranteed,
+    /// Reported by the upstream REST API metadata.
+    SourceApi,
+    /// Upstream supplied no digest; Decarabia computed SHA-256 after download.
+    ComputedOnDownload,
+}
+
+impl HashProvenance {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "source-guaranteed" => Some(Self::SourceGuaranteed),
+            "source-api" | "hub-api" => Some(Self::SourceApi),
+            "first-download" => Some(Self::ComputedOnDownload),
+            _ => None,
+        }
+    }
+
+    pub const fn as_lock_str(self) -> &'static str {
+        match self {
+            Self::SourceGuaranteed => "source-guaranteed",
+            Self::SourceApi => "source-api",
+            Self::ComputedOnDownload => "first-download",
+        }
+    }
+
+    pub const fn display_label(self) -> &'static str {
+        match self {
+            Self::SourceGuaranteed => "source-guaranteed",
+            Self::SourceApi => "source-api",
+            Self::ComputedOnDownload => "computed-on-download",
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Candidate {
@@ -39,6 +78,13 @@ impl Candidate {
             "first-download"
         }
     }
+    pub fn provenance(&self) -> HashProvenance {
+        if self.expected.is_some() {
+            HashProvenance::SourceApi
+        } else {
+            HashProvenance::ComputedOnDownload
+        }
+    }
     pub fn pin(&self, actual: Sha256Digest) -> Result<Sha256Digest, &'static str> {
         if self.expected.as_ref().is_some_and(|d| d != &actual) {
             return Err("INTEGRITY_MISMATCH");
@@ -71,6 +117,39 @@ pub fn select<'a>(
             },
         };
         output.push((file, role.to_owned()));
+    }
+    if !output
+        .iter()
+        .any(|(f, r)| r == "weights" && f.kind() == Kind::Weights)
+    {
+        return Err("select supported weights explicitly");
+    }
+    Ok(output)
+}
+
+/// Require explicit file selection for sources without model-level packaging (such as GitHub Releases).
+pub fn select_explicit<'a>(
+    files: &'a [Candidate],
+    roles: &BTreeMap<String, String>,
+) -> Result<Vec<(&'a Candidate, String)>, &'static str> {
+    if roles.is_empty() {
+        return Err("explicit file selection required: pass --file ASSET=ROLE");
+    }
+    if roles.keys().any(|k| !files.iter().any(|f| &f.path == k)) {
+        return Err("unknown file");
+    }
+    let mut output = vec![];
+    for file in files {
+        let Some(role) = roles.get(&file.path) else {
+            continue;
+        };
+        if role == "skip" {
+            continue;
+        }
+        if role.trim().is_empty() || file.kind() == Kind::Excluded {
+            return Err("unsupported file or empty role");
+        }
+        output.push((file, role.clone()));
     }
     if !output
         .iter()

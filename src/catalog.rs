@@ -163,4 +163,4 @@ impl ManifestPins {
     }
 }
 #[cfg(feature = "hub")]
-pub(crate) use schema::is_hub_repo;
+pub(crate) use schema::{is_github_repo, is_github_tag, is_hub_repo};

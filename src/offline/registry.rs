@@ -295,7 +295,7 @@ pub(super) fn disk_full(error: &(dyn Error + 'static)) -> bool {
         || error.source().is_some_and(disk_full)
 }
 
-fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
+pub(super) fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
     let mut conn = connect(&root)?;
     if conn.is_readonly("main")? {
         return Err(format!(

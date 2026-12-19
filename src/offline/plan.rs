@@ -321,12 +321,19 @@ pub(super) fn build(
                 text(file, "role").escape_debug()
             )?;
             if let Some(origin) = file.get("sha256_origin") {
-                writeln!(
-                    plan.summary,
-                    "    sha256 {} ({})",
-                    text(file, "sha256"),
-                    origin.as_str().unwrap()
-                )?;
+                let raw = origin.as_str().unwrap();
+                let label = crate::draft::HashProvenance::parse(raw)
+                    .map(|p| p.display_label())
+                    .unwrap_or(raw);
+                if label == raw {
+                    writeln!(plan.summary, "    sha256 {} ({raw})", text(file, "sha256"))?;
+                } else {
+                    writeln!(
+                        plan.summary,
+                        "    sha256 {} ({raw}; {label})",
+                        text(file, "sha256")
+                    )?;
+                }
             }
             plan.files.push(Artifact {
                 import_dir: release.name.clone(),
