@@ -355,7 +355,9 @@ pub(crate) fn is_github_repo(repo: &str) -> bool {
         && !owner.starts_with('-')
         && !owner.ends_with('-')
         && !owner.contains("--")
-        && owner.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
     let valid_name = (1..=100).contains(&name.len())
         && name != "."
         && name != ".."

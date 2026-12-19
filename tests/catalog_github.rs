@@ -122,7 +122,12 @@ fn rejects_malformed_github_repo_tag_and_asset() {
         );
     }
 
-    for asset in ["sub/model.onnx", "model.pkl", "model.PICKLE", "../model.onnx"] {
+    for asset in [
+        "sub/model.onnx",
+        "model.pkl",
+        "model.PICKLE",
+        "../model.onnx",
+    ] {
         let input = BASE.replace("asset = \"model.onnx\"", &format!("asset = \"{asset}\""));
         assert_eq!(
             ManifestPins::default().pin(input.as_bytes()),
