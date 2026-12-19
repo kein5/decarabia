@@ -17,8 +17,8 @@ const HELP: &str = "Usage: decarabia --help | --version
        decarabia gc [--dry-run]
        With feature hub:
        decarabia search NAME [--task T] [--language L] [--license ID] [--size RANGE]
-       decarabia info REPO[@SHA]
-       decarabia install REPO[@SHA] DIR ID VERSION RUNTIME RUNTIME_VERSION FORMAT [--file PATH=ROLE] [--accept HASH] [--accept-unknown HASH]
+       decarabia info REPO[@SHA] | github:OWNER/REPO@TAG
+       decarabia install (REPO[@SHA] | github:OWNER/REPO@TAG) DIR ID VERSION RUNTIME RUNTIME_VERSION FORMAT [--file PATH=ROLE] [--terms ASSET] [--accept HASH] [--accept-unknown HASH]
        decarabia sync PROJECT BUNDLE LOCK --accept HASH [--accept-unknown HASH]
 
 BUNDLE contains catalog/*.toml and terms/*.txt. SOURCE contains a directory
@@ -45,7 +45,13 @@ fn run() -> Result<String, (u8, String)> {
         #[cfg(feature = "hub")]
         ["search", name, args @ ..] => decarabia::hub::search_cli(name, args),
         #[cfg(feature = "hub")]
-        ["info", reference] => decarabia::hub::inspect(reference).map(|i| i.summary()),
+        ["info", reference] => {
+            if reference.starts_with("github:") {
+                decarabia::github::inspect(reference).map(|i| i.summary())
+            } else {
+                decarabia::hub::inspect(reference).map(|i| i.summary())
+            }
+        }
         #[cfg(feature = "hub")]
         ["install" | "sync", ..] => {
             return online(&args).map_err(|e| {
@@ -132,6 +138,7 @@ fn online(args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
     use offline::online::{Approval, Selection, install, sync};
     let mut consent = Approval::default();
     let mut roles = std::collections::BTreeMap::new();
+    let mut terms = None;
     let (prefix, opts) = args.split_at(
         args.iter()
             .position(|a| a.starts_with("--"))
@@ -141,6 +148,7 @@ fn online(args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
         match pair {
             ["--accept", v] if consent.accept.is_none() => consent.accept = Some(v),
             ["--accept-unknown", v] if consent.unknown.is_none() => consent.unknown = Some(v),
+            ["--terms", v] if args[0] == "install" && terms.is_none() => terms = Some(*v),
             ["--file", v] if args[0] == "install" => {
                 let (path, role) = v.rsplit_once('=').ok_or("expected path=role")?;
                 if roles.insert(path.into(), role.into()).is_some() {
@@ -179,6 +187,7 @@ fn online(args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
                 runtime_version,
                 format,
                 roles,
+                terms,
             },
             consent,
             &mut progress,
