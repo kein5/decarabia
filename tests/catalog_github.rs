@@ -126,6 +126,9 @@ fn rejects_malformed_github_repo_tag_and_asset() {
         "sub/model.onnx",
         "model.pkl",
         "model.PICKLE",
+        "model.pth",
+        "model.PT",
+        "model.ckpt",
         "../model.onnx",
     ] {
         let input = BASE.replace("asset = \"model.onnx\"", &format!("asset = \"{asset}\""));
