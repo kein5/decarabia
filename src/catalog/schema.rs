@@ -32,13 +32,50 @@ enum Kind {
     GitHubAsset,
     Origin,
     HttpsUrl,
+    ArtifactUrl,
     ArtifactFile,
 }
 
 use Kind::*;
 
 fn is_pickle(format: &str) -> bool {
-    format.eq_ignore_ascii_case("pkl") || format.eq_ignore_ascii_case("pickle")
+    ["pkl", "pickle", "pt", "pth", "ckpt"]
+        .iter()
+        .any(|ext| format.eq_ignore_ascii_case(ext))
+}
+
+fn is_pickle_file(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, ext)| is_pickle(ext))
+}
+
+fn is_pickle_url(url: &str) -> bool {
+    let base = url.split(['?', '#']).next().unwrap_or_default();
+    let Some((_, path)) = base
+        .split_once("://")
+        .and_then(|(_, rest)| rest.split_once('/'))
+    else {
+        return false;
+    };
+    let name = path.rsplit('/').next().unwrap_or_default();
+    if !name.contains('%') {
+        return is_pickle_file(name);
+    }
+    let mut decoded = Vec::with_capacity(name.len());
+    let mut bytes = name.as_bytes();
+    while let Some((&byte, rest)) = bytes.split_first() {
+        if byte == b'%'
+            && let [hi, lo, tail @ ..] = rest
+            && let Some(high) = char::from(*hi).to_digit(16)
+            && let Some(low) = char::from(*lo).to_digit(16)
+        {
+            decoded.push((high * 16 + low) as u8);
+            bytes = tail;
+        } else {
+            decoded.push(byte);
+            bytes = rest;
+        }
+    }
+    is_pickle_file(&String::from_utf8_lossy(&decoded))
 }
 
 fn check(
@@ -95,11 +132,9 @@ fn check(
             (HubRevision, Value::String(id))
                 if id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {}
             (HttpsUrl, Value::String(url)) if has_https_source_shape(url) => {}
-            (ArtifactFile, Value::String(path)) => {
-                if path.rsplit_once('.').is_some_and(|(_, ext)| is_pickle(ext)) {
-                    return Err(invalid());
-                }
-            }
+            (ArtifactUrl, Value::String(url))
+                if has_https_source_shape(url) && !is_pickle_url(url) => {}
+            (ArtifactFile, Value::String(path)) if !is_pickle_file(path) => {}
             _ => return Err(invalid()),
         }
     }
@@ -382,14 +417,12 @@ pub(crate) fn is_github_tag(tag: &str) -> bool {
 fn is_github_asset(asset: &str) -> bool {
     !asset.contains('/')
         && asset.parse::<crate::manifest::RelativeFile>().is_ok()
-        && !asset
-            .rsplit_once('.')
-            .is_some_and(|(_, ext)| is_pickle(ext))
+        && !is_pickle_file(asset)
 }
 
 fn source(table: &Table) -> Result<(), PinError> {
     let fields: &[_] = match table.get("kind").and_then(Value::as_str) {
-        Some("https") => &[("kind", Text), ("url", HttpsUrl)],
+        Some("https") => &[("kind", Text), ("url", ArtifactUrl)],
         Some("huggingface") => &[
             ("kind", Text),
             ("repo", HubRepo),

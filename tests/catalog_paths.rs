@@ -85,11 +85,14 @@ fn only_the_final_extension_identifies_a_pickle_name() {
 #[test]
 fn rejects_pickle_https_sources_even_with_an_onnx_destination() {
     let manifest = include_str!("fixtures/demo/catalog/logmel.toml");
+    let license = ASR.replace("terms-v2.txt", "terms.pt");
+    assert!(ManifestPins::default().pin(license.as_bytes()).is_ok());
     for name in [
         "model.pth",
         "model.PKL",
         "model.pt?download=1",
         "model.ckpt#v1",
+        "model%2Ep%74h",
     ] {
         rejects(
             &manifest.replace("/frontend.onnx", &format!("/{name}")),
