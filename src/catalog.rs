@@ -1,5 +1,6 @@
 //! Original manifest hashes for one trusted local catalog.
 
+mod pickle;
 mod schema;
 
 use crate::{
@@ -98,6 +99,7 @@ impl ManifestPins {
             .and_then(|s| s.parse().ok())
             .ok_or(PinError::InvalidVersion)?;
         schema::validate_fields(&table)?;
+        pickle::reject_unapproved(&table)?;
         Ok((id, version, table))
     }
 
