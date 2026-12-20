@@ -28,11 +28,19 @@ fn bin_requires_a_recognized_weight_format() {
                 .is_ok()
         );
     }
-    for format in ["custom", "pytorch", "onnxruntime", "gguf-q4", "json"] {
+    for format in [
+        "custom",
+        "pytorch",
+        "onnxruntime",
+        "gguf-q4",
+        "json",
+        "ctranslate2",
+        ".onnx",
+    ] {
         rejects(&declared(&bin, format), "artifacts", "path");
     }
     rejects(&bin.replace("format = \"onnx\"", ""), "variants", "format");
-    for format in ["", " BiN ", ".bin"] {
+    for format in ["", " BiN ", ".bin", ".PTH"] {
         rejects(&declared(ASR, format), "variants", "format");
     }
 }
