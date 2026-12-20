@@ -206,3 +206,17 @@ fn explicit_selection_stops_when_omitted_and_rejects_excluded_files() {
     let chosen = draft::select_explicit(&files, &valid).unwrap();
     assert_eq!(chosen.len(), 2);
 }
+
+#[test]
+fn bin_release_asset_requires_a_recognized_variant_format() {
+    let input = BASE.replace("asset = \"model.onnx\"", "asset = \"model.Bin\"");
+    assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+    let other = input.replace("format = \"onnx\"", "format = \"custom\"");
+    assert_eq!(
+        ManifestPins::default().pin(other.as_bytes()),
+        Err(PinError::InvalidField {
+            section: "source",
+            field: "asset".into()
+        })
+    );
+}
