@@ -165,6 +165,36 @@ fn stale_inputs_and_wrong_approval_cannot_publish() {
 }
 
 #[test]
+fn pickle_dependency_cannot_create_a_lock() {
+    let d = Demo::new("pickle-dependency");
+    let path = d.0.join("catalog/logmel.toml");
+    let manifest = fs::read_to_string(&path).unwrap();
+    for changed in [
+        manifest.replace("/frontend.onnx", "/frontend.pth"),
+        manifest
+            .replace("format = \"onnx\"", "format = 'other'")
+            .replace("/frontend.onnx", "/frontend%2Ebin"),
+    ] {
+        fs::write(&path, changed).unwrap();
+        let error = d.run(
+            "a",
+            &[
+                "resolve",
+                "project",
+                ".",
+                "lock",
+                "onnxruntime",
+                "1.18.0",
+                "onnx",
+            ],
+            2,
+        );
+        assert!(error.contains("source.\"url\""), "{error}");
+        assert!(!d.0.join("lock").exists());
+    }
+}
+
+#[test]
 fn incompatible_dependency_or_cycle_leaves_no_lock() {
     let d = Demo::new("incompatible");
     let path = d.0.join("catalog/logmel.toml");
