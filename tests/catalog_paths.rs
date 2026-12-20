@@ -51,14 +51,27 @@ fn each_variant_needs_weights_and_can_have_multiple_shards() {
 
 #[test]
 fn rejects_pickle_destinations_before_pinning() {
-    for name in ["asr/model.pkl", "model.PiCkLe", ".PKL"] {
+    for name in [
+        "asr/model.pkl",
+        "model.PiCkLe",
+        ".PKL",
+        "model.pth",
+        "model.PT",
+        "model.CkPt",
+    ] {
         rejects(&ASR.replace("asr/model.onnx", name), "artifacts", "path");
     }
 }
 
 #[test]
 fn rejects_pickle_hub_files_even_with_an_onnx_destination() {
-    for name in ["cpu/model.pickle", "model.PkL"] {
+    for name in [
+        "cpu/model.pickle",
+        "model.PkL",
+        "model.PtH",
+        "model.pt",
+        "model.ckpt",
+    ] {
         rejects(&ASR.replace("cpu/model.onnx", name), "source", "file");
     }
 }
@@ -67,4 +80,28 @@ fn rejects_pickle_hub_files_even_with_an_onnx_destination() {
 fn only_the_final_extension_identifies_a_pickle_name() {
     let input = ASR.replace("asr/model.onnx", "archive.pkl/model.pickle.json");
     assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+}
+
+#[test]
+fn rejects_pickle_https_sources_even_with_an_onnx_destination() {
+    let manifest = include_str!("fixtures/demo/catalog/logmel.toml");
+    let license = ASR.replace("terms-v2.txt", "terms.pt");
+    assert!(ManifestPins::default().pin(license.as_bytes()).is_ok());
+    for name in [
+        "model.pth",
+        "model.PKL",
+        "model.pt?download=1",
+        "model.ckpt#v1",
+        "model%2Ep%74h",
+    ] {
+        rejects(
+            &manifest.replace("/frontend.onnx", &format!("/{name}")),
+            "source",
+            "url",
+        );
+    }
+    for name in ["model.bin", "model.pth.json", "model.onnx?name=model.pt"] {
+        let input = manifest.replace("/frontend.onnx", &format!("/{name}"));
+        assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
+    }
 }
