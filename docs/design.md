@@ -246,8 +246,11 @@ Hub の検索結果と固定計画の照合、再開試験、タグの保存に�
 | 既存の仕組み | 委ねること | Decarabia が保持すること |
 |---|---|---|
 | [Hugging Face Hub](https://huggingface.co/docs/huggingface_hub/en/guides/download) | リポジトリ、リビジョン指定、認証、ファイル配信。既存[キャッシュ](https://huggingface.co/docs/huggingface_hub/en/guides/manage-cache)は明示 import で読み取るだけ | 固定コミットとファイル名、取得結果の SHA-256、異なる配布元を結ぶ依存辺。ETag や Xet の識別子をファイル SHA-256 に読み替えない |
-| [OCI descriptor](https://github.com/opencontainers/image-spec/blob/main/descriptor.md) | 将来の配布では既存の mediaType・digest・size、レジストリとクライアントを使う | 上流 descriptor への参照。圧縮層の digest と展開済みファイルの digest を区別する |
-| [ModelPack](https://github.com/modelpack/model-spec/blob/main/docs/spec.md) | 将来は標準のモデル構成・層・メタデータをアダプターで読む | 標準で足りないローカルの選択・依存・同意・アプリ別参照だけを補う |
+| [GitHub Releases](https://docs.github.com/en/rest/releases/assets) | 公式 REST API によるタグ単位の Release とアセット一覧、署名付きリダイレクト配信 | `owner/repo` とタグとアセット名、3段階のハッシュ由来（`source-guaranteed` / `source-api` / `first-download`）、重み向けの条件本文（リポジトリ SPDX を重み条件として自動適用しない） |
+| [Civitai](https://developer.civitai.com/site/reference/models) | 公式公開 API（利用者自身の資格情報とレート制限内。規約 11.4）による検索、バージョン・ファイル一覧、ハッシュと形式メタデータ | 許可フラグと基盤モデル名の「条件付きで既知」表示、未検証範囲の明示、NSFW 既定 `false`、利用者トークン非保存 |
+| [OCI descriptor](https://github.com/opencontainers/image-spec/blob/main/descriptor.md) | 将来の配布では既存の mediaType・digest・size、レジストリとクライアントを使う（様子見） | 上流 descriptor への参照。圧縮層の digest と展開済みファイルの digest を区別する |
+| [ModelPack](https://github.com/modelpack/model-spec/blob/main/docs/spec.md) | 将来は標準のモデル構成・層・メタデータをアダプターで読む（様子見） | 標準で足りないローカルの選択・依存・同意・アプリ別参照だけを補う |
+| ComfyUI 配置（[ComfyUI-Manager](https://github.com/Comfy-Org/ComfyUI-Manager) 目録参照） | `save_path` の置き場所知識のみ。目録自体は GPL-3.0 のため MIT 本体に同梱しない | Hugging Face 等の一次配布元 API へ再解決したハッシュ・条件、参照記録・lease と整合した配置管理、既存ユーザー配置ファイル非上書き |
 
 TOML はインストール計画の入力に限定する。独自の配布アーカイブ、レジストリ API、チャンク形式を追加しない。上流の情報を損失なく対応付けられない場合は未対応とし、推測で変換しない。
 
@@ -283,6 +286,20 @@ TOML はインストール計画の入力に限定する。独自の配布アー
 2026-12-18 判断セット399で、既存のnpmコマンドとの衝突を避けるため、CLI名をクレート名と同じ `decarabia` に決めた。
 
 同日、けいちゃんが日本の J-PlatPat、米国の USPTO、WIPO Global Brand Database の公式記録を読み方の揺れも含めて照会し、製品名 Decarabia に該当する記録は見つからなかった。日本では DECA（登録第5717673号、第42類）が存続中だったため、CLI 名は `deca` に戻さず `decarabia` を維持することにした。
+
+### 配布元拡張の決定（2026-12-20 · 判断セット423）
+
+2026-12-20 に配布元の拡張方針6問をすべて推奨案で決定した。
+
+1. **専用対応の範囲（問1）**: 専用対応は GitHub Releases、Civitai、ModelScope（規約確認が通った場合のみ）の3つに限る。OCI は様子見、Kaggle と NVIDIA NGC は固定 HTTPS URL で扱う。
+   - **規約関門の結果（2026-12-20）**: ModelScope は一次利用規約の確認で不通過とし、専用対応から落とした。国際版 `modelscope.ai` 利用規約（[terms_INTL_EN.md](https://www.modelscope.ai/protocol/terms-of-service)、2025-08-21 改定）第1.2条が、事前の書面許可なくスクリプト・ソフトウェア・ツール等で情報をやり取りまたはダウンロードすることを自動・手動を問わず禁止しており、公開 API の例外規定がないため。中国本土版 `modelscope.cn` 利用規約（2025-08-27 発効）第10.2条も中国本土向けサービスである旨を明記している。回避策は設けない。
+2. **Civitai のライセンス扱い（問2）**: SPDX 必須にしない。投稿時の許可フラグと基盤モデル名を「条件付きで既知」として承認画面へ出し、未検証の範囲（基盤モデル自身のライセンスや説明文内の独自条件など）を文言で明示する。利用規約第11.4条（[Civitai Terms of Service](https://civitai.com/content/tos)）の公開 API 例外は利用者自身の資格情報とレート制限内での利用を条件とするため、共有トークンは同梱しない。
+3. **pickle 形式の扱い（問3）**: 既定拒否を維持し、0.2.0 の全面拒否を「形式・出所・ハッシュを示した明示の別承認がある場合のみ通し、記録に残す」範囲で緩める。Hub 経路の既定は緩めない。
+4. **Ollama（問4）**: 利用規約（自動アクセス禁止）に対する許可取得は行わない。自動アクセスせず、利用者が取得済みのローカルストアを読む形のみ将来の候補に残す。
+5. **AivisHub（問5）**: 仕様と利用条件の確認だけ先行し、採否は ASTAROT 側の音声モデル判断と合わせる。2026-12-20 の一次確認で、公開 OpenAPI 仕様（`https://api.aivis-project.com/v1/openapi.json` に無認証の検索・詳細・ダウンロード経路と `LicenseType` 列挙あり）と利用規約（[Aivis Project 利用規約](https://hub.aivis-project.com/terms-of-service/)、第9条・第10条でダウンロード後はモデル付属ライセンスに従う旨を明記）を確認した。エンジン（`Style-Bert-VITS2` は AGPL-3.0、`AivisSpeech-Engine` は LGPL-3.0）の採否とは分けて判断する。
+6. **ComfyUI の配置（問6）**: 共有 `models` フォルダへの配置まで扱う。責務がアプリ配置へ広がるため、参照記録および lease と整合させ、利用者が手動配置した既存ファイルを上書きしない。
+
+注記: Hugging Face 実装で `hf-hub` クレートを採用しなかった理由の記録はリポジトリに残っていない。
 
 ### Naming
 

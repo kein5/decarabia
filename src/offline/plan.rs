@@ -204,7 +204,15 @@ pub(super) fn build(
         .unwrap_or_else(|_| "store-owner".into());
     let mut nodes = vec![];
     let mut plan = Plan {
+        owner: project.id.clone(),
+        roots: project
+            .requirements
+            .iter()
+            .map(|r| r.id.to_string())
+            .collect(),
+        job: None,
         pins: vec![],
+        tags: vec![],
         lock: String::new(),
         files: vec![],
         terms: vec![],
@@ -216,6 +224,44 @@ pub(super) fn build(
         plan.pins
             .push((id.clone(), version.clone(), release.digest.clone()));
         let mut chosen = variant(release, &v).unwrap().clone();
+        let package = &release.manifest["package"];
+        for (field, kind) in [
+            ("tasks", "task"),
+            ("languages", "language"),
+            ("hub_tags", "hub"),
+        ] {
+            if let Some(values) = package.get(field).and_then(Value::as_array) {
+                let source = if kind == "hub" {
+                    let sources = chosen["artifacts"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter_map(|f| {
+                            let s = &f["source"];
+                            Some(format!(
+                                "{}@{}",
+                                s.get("repo")?.as_str()?,
+                                s.get("revision")?.as_str()?
+                            ))
+                        })
+                        .collect::<BTreeSet<_>>();
+                    if sources.len() != 1 {
+                        return Err("ambiguous Hub tag source".into());
+                    }
+                    sources.into_iter().next().unwrap()
+                } else {
+                    String::new()
+                };
+                for value in values {
+                    plan.tags.push(tags::Tag {
+                        package: id.to_string(),
+                        kind: kind.into(),
+                        value: value.as_str().unwrap().into(),
+                        source: source.clone(),
+                    });
+                }
+            }
+        }
         let req = &chosen["requirements"];
         let os = strings(req, "os");
         let arch = strings(req, "arch");
@@ -274,6 +320,21 @@ pub(super) fn build(
                 "  {path} {}",
                 text(file, "role").escape_debug()
             )?;
+            if let Some(origin) = file.get("sha256_origin") {
+                let raw = origin.as_str().unwrap();
+                let label = crate::draft::HashProvenance::parse(raw)
+                    .map(|p| p.display_label())
+                    .unwrap_or(raw);
+                if label == raw {
+                    writeln!(plan.summary, "    sha256 {} ({raw})", text(file, "sha256"))?;
+                } else {
+                    writeln!(
+                        plan.summary,
+                        "    sha256 {} ({raw}; {label})",
+                        text(file, "sha256")
+                    )?;
+                }
+            }
             plan.files.push(Artifact {
                 import_dir: release.name.clone(),
                 package: id.clone(),
@@ -283,6 +344,13 @@ pub(super) fn build(
             });
         }
         for (scope, terms) in licenses {
+            if terms.expression == crate::draft::UNKNOWN {
+                if !terms.requires_acceptance || terms.redistribution != Redistribution::Unknown {
+                    return Err("unknown terms require separate approval".into());
+                }
+                plan.summary
+                    .push_str("UNKNOWN_TERMS: separate approval required\n");
+            }
             let dir = bundle.join("terms");
             let mut path = dir.join(format!("{}.txt", terms.text_sha256));
             if scope == Scope::Package && !path.try_exists()? {

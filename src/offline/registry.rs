@@ -2,7 +2,7 @@ use super::*;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::{fs::File, io};
 
-fn regular(path: &Path) -> Result<bool> {
+pub(super) fn regular(path: &Path) -> Result<bool> {
     let meta = fs::symlink_metadata(path)?;
     #[cfg(windows)]
     {
@@ -18,7 +18,7 @@ fn regular(path: &Path) -> Result<bool> {
 }
 
 // Walk components under a private, user-controlled root before opening a file.
-fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
+pub(super) fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
     let mut dir = root.to_owned();
     for component in path.strip_prefix(root)?.components() {
         if !matches!(component, std::path::Component::Normal(_)) {
@@ -38,7 +38,7 @@ fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
     Ok(())
 }
 
-fn open(root: &Path, path: &Path) -> Result<File> {
+pub(super) fn open(root: &Path, path: &Path) -> Result<File> {
     directory(root, path.parent().unwrap(), false)?;
     if !regular(path)? {
         return Err(format!("expected regular file: {}", path.display()).into());
@@ -81,7 +81,7 @@ impl Error for DatabaseError {
     }
 }
 
-fn connect(root: &Path) -> Result<Connection> {
+pub(super) fn connect(root: &Path) -> Result<Connection> {
     initialize(root).map_err(|cause| {
         Box::new(DatabaseError {
             path: store::database_path(root),
@@ -171,7 +171,16 @@ fn initialize(root: &Path) -> Result<Connection> {
     #[cfg(not(windows))]
     let conn = Connection::open(store::database_path(root))?;
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS pins(
+        "CREATE TABLE IF NOT EXISTS unknown_approvals(generation TEXT,package TEXT,scope TEXT,lock_hash TEXT,actor TEXT,approved_at INTEGER);
+ CREATE TABLE IF NOT EXISTS metadata(generation TEXT,package TEXT,kind TEXT,value TEXT,source TEXT,PRIMARY KEY(generation,package,kind,value,source));
+ CREATE INDEX IF NOT EXISTS by_tag ON metadata(kind,value);
+ CREATE TABLE IF NOT EXISTS user_tags(package TEXT,value TEXT,PRIMARY KEY(package,value));
+ CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,state TEXT,reserved INTEGER,generation TEXT);
+ CREATE TABLE IF NOT EXISTS targets(job TEXT,package TEXT,previous TEXT,PRIMARY KEY(job,package));
+ CREATE TABLE IF NOT EXISTS checkpoints(job TEXT,source TEXT,size INTEGER,digest TEXT,n INTEGER,etag TEXT,PRIMARY KEY(job,source));
+ CREATE TABLE IF NOT EXISTS garbage(kind TEXT,name TEXT,PRIMARY KEY(kind,name));
+ CREATE TABLE IF NOT EXISTS owners(project TEXT,root TEXT,package TEXT,generation TEXT,PRIMARY KEY(project,root,package));
+ CREATE TABLE IF NOT EXISTS pins(
              package TEXT, version TEXT, digest TEXT NOT NULL, PRIMARY KEY(package,version));
          CREATE TABLE IF NOT EXISTS generations(
              generation TEXT PRIMARY KEY, lock_text TEXT NOT NULL, lock_hash TEXT NOT NULL,
@@ -185,6 +194,7 @@ fn initialize(root: &Path) -> Result<Connection> {
          CREATE TABLE IF NOT EXISTS current(
              package TEXT PRIMARY KEY,generation TEXT NOT NULL);",
     )?;
+    conn.execute_batch("INSERT INTO owners SELECT 'legacy',package,package,generation FROM current c WHERE NOT EXISTS(SELECT 1 FROM owners o WHERE o.package=c.package AND o.generation=c.generation);")?;
     Ok(conn)
 }
 
@@ -195,7 +205,7 @@ fn check(root: &Path, path: &Path, file: &Artifact) -> Result<()> {
     Ok(())
 }
 
-fn sync_directory(path: &Path) -> io::Result<()> {
+pub(super) fn sync_directory(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     File::open(path)?.sync_all()?;
     #[cfg(not(unix))]
@@ -226,17 +236,18 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
         .join(file.package.to_string())
         .join(file.path.to_string());
     let mut copy = create(root, &dest)?;
-    if !store::stage_import(open(root, &blob)?, &mut copy, file.size, &file.digest)? {
+    if !clone::copy(open(root, &blob)?, &mut copy, file)? {
         return Err(Box::new(Mismatch(dest)));
     }
     Ok(())
 }
 
-fn check_space(root: &Path, plan: &Plan) -> Result<()> {
+fn check_space(root: &Path, plan: &Plan, reserved: u64) -> Result<()> {
     let files = plan.files.iter().map(|f| (&f.digest, f.size));
     let mut verified = std::collections::HashSet::new();
     // Avoid an extra pass over large blobs when even an empty store fits.
-    if crate::capacity::estimate(files.clone(), &verified)?.fits(space::available(root)?, 0) {
+    if crate::capacity::estimate(files.clone(), &verified)?.fits(space::available(root)?, reserved)
+    {
         return Ok(());
     }
     for file in &plan.files {
@@ -248,7 +259,7 @@ fn check_space(root: &Path, plan: &Plan) -> Result<()> {
     }
     let estimate = crate::capacity::estimate(files, &verified)?;
     let free = space::available(root)?;
-    if !estimate.fits(free, 0) {
+    if !estimate.fits(free, reserved) {
         return Err(format!(
             "NO_SPACE: need {} bytes, {free} available at {}. Free space and retry import.",
             estimate.required,
@@ -274,7 +285,7 @@ pub(super) fn publish(plan: &Plan, source: &Path) -> Result<String> {
     })
 }
 
-fn disk_full(error: &(dyn Error + 'static)) -> bool {
+pub(super) fn disk_full(error: &(dyn Error + 'static)) -> bool {
     error
         .downcast_ref::<io::Error>()
         .is_some_and(|e| e.kind() == io::ErrorKind::StorageFull)
@@ -284,7 +295,7 @@ fn disk_full(error: &(dyn Error + 'static)) -> bool {
         || error.source().is_some_and(disk_full)
 }
 
-fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
+pub(super) fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
     let mut conn = connect(&root)?;
     if conn.is_readonly("main")? {
         return Err(format!(
@@ -313,7 +324,18 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
             params![key[0], key[1], digest.to_string()],
         )?;
     }
-    check_space(&root, plan)?;
+    if let Some(id) = &plan.job {
+        let conflict:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM targets LEFT JOIN current USING(package) WHERE job=? AND previous IS NOT current.generation)",[id],|r|r.get(0))?;
+        if conflict {
+            return Err("registration changed: replan required".into());
+        }
+    }
+    let reserved: i64 = tx.query_row(
+        "SELECT coalesce(sum(reserved),0) FROM jobs WHERE id IS NOT ?",
+        [&plan.job],
+        |r| r.get(0),
+    )?;
+    check_space(&root, plan, reserved.try_into()?)?;
     let generation: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
     let job = root.join("staging").join(&generation);
     directory(&root, job.parent().unwrap(), true)?;
@@ -380,6 +402,18 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
             params![generation, plan.lock, plan.hash(), accepted],
         )?;
         for key in &plan.terms {
+            if key.terms.expression == crate::draft::UNKNOWN {
+                tx.execute(
+                    "INSERT INTO unknown_approvals VALUES(?,?,?,?,?,unixepoch())",
+                    params![
+                        generation,
+                        key.package.to_string(),
+                        format!("{:?}", key.scope),
+                        plan.hash(),
+                        key.user
+                    ],
+                )?;
+            }
             if key.scope != terms::Scope::Package {
                 continue;
             }
@@ -398,6 +432,10 @@ fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<String> {
                 params![package, generation],
             )?;
         }
+        lifecycle::register(&tx, plan, &generation)?;
+        tags::index(&tx, &generation, &plan.tags)?;
+        if let Some(id) = &plan.job
+            && tx.execute("UPDATE jobs SET state='installed',reserved=0,generation=? WHERE id=? AND state='materializing'",params![generation,id])?!=1{return Err("inactive job".into())}
         tx.commit()?;
         Ok(())
     })();
@@ -454,6 +492,13 @@ pub fn verify(package: &str) -> Result<String> {
     let root = store::root()?;
     let conn = connect(&root)?;
     let generation = current(&conn, &package.parse()?)?;
+    verify_generation(&root, &conn, &generation)
+}
+pub(super) fn verify_generation(
+    root: &Path,
+    conn: &Connection,
+    generation: &str,
+) -> Result<String> {
     let mut stmt = conn.prepare(
         "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
     )?;
@@ -471,11 +516,11 @@ pub fn verify(package: &str) -> Result<String> {
         for (kind, path) in [
             (
                 "view",
-                store::view_path(&root, &generation, &file.package, &file.path)?,
+                store::view_path(root, generation, &file.package, &file.path)?,
             ),
-            ("blob", store::blob_path(&root, &file.digest)),
+            ("blob", store::blob_path(root, &file.digest)),
         ] {
-            if let Err(e) = check(&root, &path, &file) {
+            if let Err(e) = check(root, &path, &file) {
                 errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
             }
         }

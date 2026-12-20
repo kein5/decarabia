@@ -27,6 +27,10 @@ enum Kind {
     Objects(Section),
     HubRepo,
     HubRevision,
+    GitHubRepo,
+    GitHubTag,
+    GitHubAsset,
+    Origin,
     HttpsUrl,
     ArtifactFile,
 }
@@ -81,8 +85,13 @@ fn check(
                 }
             }
             (HubRepo, Value::String(repo)) if is_hub_repo(repo) => {}
+            (GitHubRepo, Value::String(repo)) if is_github_repo(repo) => {}
+            (GitHubTag, Value::String(tag)) if is_github_tag(tag) => {}
+            (GitHubAsset, Value::String(asset)) if is_github_asset(asset) => {}
             // Check the full commit ID syntax offline. The source adapter must
             // still verify the requested commit when fetching the file.
+            (Origin, Value::String(value))
+                if crate::draft::HashProvenance::parse(value).is_some() => {}
             (HubRevision, Value::String(id))
                 if id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {}
             (HttpsUrl, Value::String(url)) if has_https_source_shape(url) => {}
@@ -128,6 +137,7 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
     unique_keys(variants, "variants", "id")?;
     let mut sizes = HashMap::new();
     let mut hub_digests = HashMap::new();
+    let mut github_digests = HashMap::new();
     for variant in variants {
         if let Some(edges) = variant.get("dependencies").and_then(Value::as_array) {
             unique_keys(edges, "dependencies", "role")?;
@@ -145,16 +155,32 @@ pub(super) fn validate_fields(table: &Table) -> Result<(), PinError> {
                 });
             }
             let source = &artifact["source"];
-            if let Some(repo) = source.get("repo").and_then(Value::as_str) {
-                let revision = source["revision"].as_str().expect("validated revision");
-                let file = source["file"].as_str().expect("validated file");
-                let key = (repo, revision.to_ascii_lowercase(), file);
-                if *hub_digests.entry(key).or_insert(digest) != digest {
-                    return Err(PinError::InvalidField {
-                        section: "artifacts",
-                        field: "sha256".into(),
-                    });
+            match source["kind"].as_str().expect("validated source kind") {
+                "huggingface" => {
+                    let repo = source["repo"].as_str().expect("validated repo");
+                    let revision = source["revision"].as_str().expect("validated revision");
+                    let file = source["file"].as_str().expect("validated file");
+                    let key = (repo, revision.to_ascii_lowercase(), file);
+                    if *hub_digests.entry(key).or_insert(digest) != digest {
+                        return Err(PinError::InvalidField {
+                            section: "artifacts",
+                            field: "sha256".into(),
+                        });
+                    }
                 }
+                "github-release" => {
+                    let repo = source["repo"].as_str().expect("validated repo");
+                    let tag = source["tag"].as_str().expect("validated tag");
+                    let asset = source["asset"].as_str().expect("validated asset");
+                    let key = (repo.to_ascii_lowercase(), tag, asset);
+                    if *github_digests.entry(key).or_insert(digest) != digest {
+                        return Err(PinError::InvalidField {
+                            section: "artifacts",
+                            field: "sha256".into(),
+                        });
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -180,7 +206,7 @@ fn package(table: &Table) -> Result<(), PinError> {
         table,
         "package",
         &[("id", Text), ("version", Text), ("tasks", NonBlankTexts)],
-        &[("languages", NonBlankTexts)],
+        &[("languages", NonBlankTexts), ("hub_tags", NonBlankTexts)],
     )
 }
 
@@ -272,11 +298,11 @@ fn artifact(table: &Table) -> Result<(), PinError> {
             ("sha256", Digest),
             ("source", Object(source)),
         ],
-        &[("license", Object(license))],
+        &[("license", Object(license)), ("sha256_origin", Origin)],
     )
 }
 
-fn is_hub_repo(repo: &str) -> bool {
+pub(crate) fn is_hub_repo(repo: &str) -> bool {
     let valid_part = |part: &str| {
         (1..=96).contains(&part.len())
             && !part.starts_with(['.', '-'])
@@ -318,6 +344,49 @@ fn has_https_source_shape(url: &str) -> bool {
             .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
 }
 
+pub(crate) fn is_github_repo(repo: &str) -> bool {
+    let Some((owner, name)) = repo.split_once('/') else {
+        return false;
+    };
+    if name.contains('/') {
+        return false;
+    }
+    let valid_owner = (1..=39).contains(&owner.len())
+        && !owner.starts_with('-')
+        && !owner.ends_with('-')
+        && !owner.contains("--")
+        && owner
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let valid_name = (1..=100).contains(&name.len())
+        && name != "."
+        && name != ".."
+        && !name.ends_with(".git")
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    valid_owner && valid_name
+}
+
+pub(crate) fn is_github_tag(tag: &str) -> bool {
+    (1..=255).contains(&tag.len())
+        && !tag.starts_with('/')
+        && !tag.ends_with('/')
+        && !tag.contains("..")
+        && !tag.contains("//")
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'?' | b'#' | b'\\'))
+}
+
+fn is_github_asset(asset: &str) -> bool {
+    !asset.contains('/')
+        && asset.parse::<crate::manifest::RelativeFile>().is_ok()
+        && !asset
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| is_pickle(ext))
+}
+
 fn source(table: &Table) -> Result<(), PinError> {
     let fields: &[_] = match table.get("kind").and_then(Value::as_str) {
         Some("https") => &[("kind", Text), ("url", HttpsUrl)],
@@ -326,6 +395,12 @@ fn source(table: &Table) -> Result<(), PinError> {
             ("repo", HubRepo),
             ("revision", HubRevision),
             ("file", ArtifactFile),
+        ],
+        Some("github-release") => &[
+            ("kind", Text),
+            ("repo", GitHubRepo),
+            ("tag", GitHubTag),
+            ("asset", GitHubAsset),
         ],
         _ => {
             return Err(PinError::InvalidField {

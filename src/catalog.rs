@@ -162,3 +162,5 @@ impl ManifestPins {
         self.0.get(id).into_iter().flatten()
     }
 }
+#[cfg(feature = "hub")]
+pub(crate) use schema::{is_github_repo, is_github_tag, is_hub_repo};

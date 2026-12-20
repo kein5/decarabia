@@ -363,3 +363,155 @@ fn excessive_component_length_is_distinct_from_denied_access() {
     let error = d.run(&"x".repeat(256), &["list"], 4);
     assert!(error.contains("path component too long"), "{error}");
 }
+
+#[test]
+fn first_download_and_unknown_terms_are_auditable() {
+    let d = Demo::new("provenance");
+    let p = d.0.join("catalog/ja-asr.toml");
+    fs::write(
+        &p,
+        fs::read_to_string(&p)
+            .unwrap()
+            .replace("LicenseRef-Demo-ASR", "LicenseRef-Unknown")
+            .replace("denied", "unknown")
+            .replace(
+                "role = \"weights\"",
+                "role = \"weights\"\nsha256_origin = \"first-download\"",
+            ),
+    )
+    .unwrap();
+    let hash = d.resolve();
+    assert!(
+        fs::read_to_string(d.0.join("lock"))
+            .unwrap()
+            .contains("first-download")
+    );
+    assert!(d.import("a", &hash, 3).contains("UNKNOWN_TERMS"));
+    d.run(
+        "a",
+        &[
+            "import",
+            "project",
+            ".",
+            "lock",
+            "import",
+            "--accept",
+            &hash,
+            "--accept-unknown",
+            &hash,
+        ],
+        0,
+    );
+    let db = rusqlite::Connection::open(d.0.join("a/db.sqlite3")).unwrap();
+    assert_eq!(
+        db.query_row("SELECT lock_hash FROM unknown_approvals", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        hash
+    );
+}
+
+#[test]
+fn tag_namespaces_and_generation_switch() {
+    let d = Demo::new("tags");
+    let p = d.0.join("catalog/ja-asr.toml");
+    fs::write(
+        &p,
+        fs::read_to_string(&p)
+            .unwrap()
+            .replace("languages =", "hub_tags = [\"fr\"]\nlanguages ="),
+    )
+    .unwrap();
+    let h = d.resolve();
+    d.import("a", &h, 0);
+    for _ in 0..2 {
+        d.run("a", &["tag", "add", "demo/ja-asr", "配信用"], 0);
+    }
+    assert!(
+        d.run(
+            "a",
+            &[
+                "list",
+                "--task",
+                "asr",
+                "--language",
+                "ja",
+                "--tag",
+                "配信用",
+                "--hub-tag",
+                "fr"
+            ],
+            0
+        )
+        .contains("@demo/ja-asr@")
+    );
+    assert!(d.run("a", &["list", "--language", "fr"], 0).is_empty());
+    d.import("a", &h, 0);
+    assert_eq!(
+        d.run("a", &["list", "--tag", "配信用"], 0)
+            .matches("配信用")
+            .count(),
+        1
+    );
+    d.run("a", &["tag", "remove", "demo/ja-asr", "配信用"], 0);
+    assert!(d.run("a", &["list", "--tag", "配信用"], 0).is_empty());
+}
+
+#[cfg(feature = "hub")]
+#[test]
+fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
+    let d = Demo::new("sync");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let cmd = ["sync", "project", ".", "lock"];
+    assert!(d.run("a", &cmd, 3).contains("CONSENT_REQUIRED"));
+    d.run(
+        "a",
+        &["sync", "project", ".", "lock", "--accept", "wrong"],
+        3,
+    );
+    d.run("a", &["sync", "project", ".", "lock", "--accept", &hash], 0);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+    let db = rusqlite::Connection::open(d.0.join("a/db.sqlite3")).unwrap();
+    assert_eq!(db.query_row("SELECT count(*) FROM jobs JOIN current USING(generation) WHERE state='installed' AND reserved=0",[],|r|r.get::<_,i64>(0)).unwrap(),2);
+}
+
+#[test]
+fn remove_keeps_shared_blobs_and_gc_obeys_dry_run() {
+    let d = Demo::new("collection");
+    let digest = d.resolve();
+    d.import("a", &digest, 0);
+    d.run("a", &["tag", "add", "demo/ja-asr", "saved"], 0);
+    fs::remove_file(d.0.join("lock")).unwrap();
+    let p = d.0.join("project");
+    fs::write(
+        &p,
+        fs::read_to_string(&p).unwrap().replace("voice", "second"),
+    )
+    .unwrap();
+    let second = d.resolve();
+    d.import("a", &second, 0);
+    d.run("a", &["remove", "demo/ja-asr"], 2);
+    d.run("a", &["remove", "demo/ja-asr", "--project", "voice"], 0);
+    let preview = d.run("a", &["gc", "--dry-run"], 0);
+    assert!(preview.contains("blobs 0 bytes"), "{preview}");
+    assert_eq!(fs::read_dir(d.0.join("a/views")).unwrap().count(), 2);
+    assert_eq!(d.run("a", &["gc"], 0), preview);
+    assert_eq!(fs::read_dir(d.0.join("a/views")).unwrap().count(), 1);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+    d.run("a", &["remove", "demo/ja-asr"], 0);
+    assert!(d.run("a", &["list"], 0).is_empty());
+    assert!(d.run("a", &["gc"], 0).contains("blobs 71 bytes"));
+    d.import("a", &second, 0);
+    assert!(
+        d.run("a", &["list", "--tag", "saved"], 0)
+            .contains("demo/ja-asr")
+    );
+    let view = d.run("a", &["path", "demo/ja-asr"], 0);
+    fs::write(Path::new(&view).join("asr/model.onnx"), b"broken").unwrap();
+    let report = d.run("a", &["doctor"], 0);
+    assert!(
+        report.contains("damaged") && !report.contains("blob demo/"),
+        "{report}"
+    );
+}
