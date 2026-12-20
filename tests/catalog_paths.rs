@@ -105,3 +105,23 @@ fn rejects_pickle_https_sources_even_with_an_onnx_destination() {
         assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
     }
 }
+
+#[test]
+fn a_pickle_source_rejects_the_entire_batch() {
+    let mut pins = ManifestPins::default();
+    let next = ASR
+        .replace("1.2.0", "1.2.1")
+        .replace("cpu/model.onnx", "cpu/model.pth");
+    assert_eq!(
+        pins.pin_batch([ASR.as_bytes(), next.as_bytes()]),
+        Err(PinError::InvalidField {
+            section: "source",
+            field: "file".into(),
+        })
+    );
+    assert!(
+        pins.pinned_releases(&"demo/ja-asr".parse().unwrap())
+            .next()
+            .is_none()
+    );
+}
