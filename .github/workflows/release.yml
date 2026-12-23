@@ -1,0 +1,209 @@
+name: Release
+# Run by hand from main once the version in Cargo.toml has been raised and the release notes are
+# written to docs/release-notes-<version>.md. Builds the Linux and Windows GNU archives following
+# section 6 of docs/development.md, creates a draft release with the archives and SHA256SUMS
+# attached, checks the draft, and only then publishes it.
+#
+# The draft-first flow is the one GitHub recommends for immutable releases: once a release is
+# published, no assets can be added to it. Both archives also get a build provenance attestation,
+# so anyone can check where they were built with `gh attestation verify`.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notices:
+    # Section 6 of docs/development.md: the committed notices must match the locked Cargo graph
+    # before anything ships. docs/notices.py needs Python 3.11 or later for tomllib, so this job
+    # runs on ubuntu-24.04 (Python 3.12) even though the Linux archive is built on ubuntu-22.04.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.14
+          install_args: rust
+      - run: cargo fetch --locked
+      - run: python3 docs/notices.py
+      - name: Refuse stale notices
+        run: |
+          if ! git diff --exit-code -- THIRD-PARTY-NOTICES.txt COPYRIGHT-library.html; then
+            echo "::error::The committed notices do not match the locked Cargo graph. Run python3 docs/notices.py, review the diff and commit it first."
+            exit 1
+          fi
+
+  build-linux:
+    needs: notices
+    # ubuntu-22.04 (glibc 2.35) keeps the published floor of GLIBC 2.34 believable: a binary
+    # built against a newer glibc can silently require newer symbol versions.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.14
+          install_args: rust
+      - name: Read the version
+        id: version
+        run: echo "version=$(cargo metadata --no-deps --format-version=1 | jq -r '.packages[0].version')" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: cargo build --release --locked
+      - name: Stage the package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          stage="package/decarabia-$VERSION-x86_64-unknown-linux-gnu"
+          mkdir -p "$stage"
+          cp target/release/decarabia "$stage/"
+          cp LICENSE THIRD-PARTY-NOTICES.txt COPYRIGHT-library.html LINUX-RUNTIME-NOTICES.txt "$stage/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-package
+          path: package/decarabia-${{ steps.version.outputs.version }}-x86_64-unknown-linux-gnu
+          if-no-files-found: error
+
+  build-windows:
+    needs: notices
+    # The GNU target on a Windows runner links the WinLibs MinGW-w64 CRT, the same runtime the
+    # 0.1.0 archive was checked against (docs/development.md section 6).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.14
+          install_args: rust
+      - name: Read the version
+        id: version
+        run: echo "version=$(cargo metadata --no-deps --format-version=1 | jq -r '.packages[0].version')" >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Add the GNU target
+        run: rustup target add x86_64-pc-windows-gnu
+      - name: Make sure a MinGW gcc is on PATH
+        shell: pwsh
+        run: |
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            $env:PATH = "C:\ProgramData\mingw64\bin;$env:PATH"
+          }
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            Write-Error "No MinGW gcc found on this runner; the GNU target cannot link."
+            exit 1
+          }
+          gcc --version
+      - name: Build
+        run: cargo build --release --locked --target x86_64-pc-windows-gnu
+      - name: Stage the package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          mkdir -p package
+          cp target/x86_64-pc-windows-gnu/release/decarabia.exe package/
+          cp LICENSE THIRD-PARTY-NOTICES.txt COPYRIGHT-library.html COPYING.MinGW-w64-runtime.txt package/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package
+          path: package
+          if-no-files-found: error
+
+  release:
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.11.14
+          install_args: rust
+      - name: Read the version
+        id: version
+        run: echo "version=$(cargo metadata --no-deps --format-version=1 | jq -r '.packages[0].version')" >> "$GITHUB_OUTPUT"
+      - name: Refuse a version already released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::v$VERSION is already released. Raise the version in Cargo.toml first."
+            exit 1
+          fi
+      - name: Require the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ ! -f "docs/release-notes-$VERSION.md" ]; then
+            echo "::error::docs/release-notes-$VERSION.md is missing. Write the release notes first."
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-package
+          path: dist/linux-package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-package
+          path: dist/windows-package
+      - name: Assemble the archives
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          linux_dir="decarabia-$VERSION-x86_64-unknown-linux-gnu"
+          mkdir -p "dist/tar-root/$linux_dir"
+          cp dist/linux-package/* "dist/tar-root/$linux_dir/"
+          tar -czf "dist/$linux_dir.tar.gz" -C dist/tar-root "$linux_dir"
+          (cd dist/windows-package && zip -X -r "../decarabia-$VERSION-x86_64-pc-windows-gnu.zip" .)
+      - name: Attest the archives' build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/decarabia-${{ steps.version.outputs.version }}-x86_64-unknown-linux-gnu.tar.gz
+            dist/decarabia-${{ steps.version.outputs.version }}-x86_64-pc-windows-gnu.zip
+      - name: Write SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd dist
+          sha256sum "decarabia-$VERSION-x86_64-unknown-linux-gnu.tar.gz" \
+            "decarabia-$VERSION-x86_64-pc-windows-gnu.zip" > SHA256SUMS
+      - name: Create the release as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Decarabia $VERSION" \
+            --notes-file "docs/release-notes-$VERSION.md" \
+            "dist/decarabia-$VERSION-x86_64-unknown-linux-gnu.tar.gz" \
+            "dist/decarabia-$VERSION-x86_64-pc-windows-gnu.zip" \
+            dist/SHA256SUMS
+      - name: Check the draft before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          info="$(gh release view "v$VERSION" --json isDraft,assets)"
+          if [ "$(echo "$info" | jq -r .isDraft)" != "true" ]; then
+            echo "::error::v$VERSION is not a draft; refusing to continue."
+            exit 1
+          fi
+          count="$(echo "$info" | jq '.assets | length')"
+          if [ "$count" -ne 3 ]; then
+            echo "::error::Expected 3 assets on the draft of v$VERSION, found $count."
+            exit 1
+          fi
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release edit "v$VERSION" --draft=false
