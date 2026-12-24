@@ -59,11 +59,10 @@
 
 [カタログの検査](../src/catalog.rs)では、バリアントごとに `format` の前後の空白を除き、英字の大小を区別せずに判定する。`.bin` を許可する申告は `onnx`、`safetensors`、`gguf` のみ。形式の省略や `bin` 自体の申告は認めない。`pt`、`pth`、`ckpt`、`pkl`、`pickle` は形式名でも拡張子でも拒否する。
 
-pickle の拡張子のあとに圧縮やアーカイブの拡張子が続く名前も拒否する。例は `checkpoint.pth.tar` と `model.pkl.gz`。`model.pth.tar.gz` のように重なっていても検査する。
+pickle の拡張子のあとに次の拡張子が続く名前も拒否する。例は `checkpoint.pth.tar` と `model.pkl.gz`。`model.pth.tar.gz` のように重なっていても検査する。
 
-対象は次の9種類。
-
-- `tar`、`zip`、`gz`、`bz2`、`xz`、`zst`、`z`、`lzma`、`lz4`
+- アーカイブは `tar`、`tgz`、`tbz2`、`txz`、`tzst`、`zip`
+- 圧縮は `gz`、`bz2`、`xz`、`zst`、`z`、`lzma`、`lz4`
 
 `model.pth.json` のように別の拡張子が続く名前は拒否しない。`model.bin.gz` のような `.bin` の圧縮名も今は検査していない。
 

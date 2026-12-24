@@ -58,12 +58,15 @@ fn is_pickle(format: &str) -> bool {
         .any(|ext| format.eq_ignore_ascii_case(ext))
 }
 
-/// Strip the suffixes that PyTorch, pandas and joblib write after a pickle name.
+/// Strip the archive and compression suffixes that can follow a pickle name.
 fn uncompressed(mut name: &str) -> &str {
     while let Some((stem, ext)) = name.rsplit_once('.')
-        && ["tar", "zip", "gz", "bz2", "xz", "zst", "z", "lzma", "lz4"]
-            .iter()
-            .any(|suffix| ext.eq_ignore_ascii_case(suffix))
+        && [
+            "tar", "tgz", "tbz2", "txz", "tzst", "zip", "gz", "bz2", "xz", "zst", "z", "lzma",
+            "lz4",
+        ]
+        .iter()
+        .any(|suffix| ext.eq_ignore_ascii_case(suffix))
     {
         name = stem;
     }

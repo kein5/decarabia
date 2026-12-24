@@ -10,7 +10,7 @@ tag = "v1"
 asset = "model.onnx"
 "#;
 
-const WRAPPED: [&str; 12] = [
+const WRAPPED: [&str; 16] = [
     "checkpoint.pth.tar",
     "model.PT.Tar",
     "model.pt.zip",
@@ -23,6 +23,10 @@ const WRAPPED: [&str; 12] = [
     "frame.pkl.z",
     "frame.pkl.lzma",
     "frame.pkl.lz4",
+    "model.pth.tgz",
+    "model.pt.tbz2",
+    "model.ckpt.TXZ",
+    "model.pth.tzst",
 ];
 
 fn github() -> String {
@@ -88,6 +92,7 @@ fn compression_does_not_hide_a_pickle_format() {
 fn compressed_names_without_a_pickle_extension_still_pin() {
     for name in [
         "voices.tar.gz",
+        "voices.tgz",
         "vocab.json.gz",
         "corpus.en-pt.gz",
         "runs.pkl/vocab.gz",
