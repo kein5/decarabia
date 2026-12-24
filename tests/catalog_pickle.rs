@@ -111,3 +111,44 @@ fn compressed_names_without_a_pickle_extension_still_pin() {
         }
     }
 }
+
+#[test]
+fn compressed_bin_names_follow_the_bin_rule() {
+    let github = github();
+    for name in [
+        "model.bin.gz",
+        "model.BIN.zip",
+        "model.bin.tar.gz",
+        "model.bin.tgz",
+    ] {
+        for (input, section, field) in [
+            (ASR.replace("asr/model.onnx", name), "artifacts", "path"),
+            (ASR.replace("cpu/model.onnx", name), "source", "file"),
+            (url(name), "source", "url"),
+            (
+                github.replace("asset = \"model.onnx\"", &format!("asset = \"{name}\"")),
+                "source",
+                "asset",
+            ),
+        ] {
+            let declared = |format: &str| {
+                input.replace("format = \"onnx\"", &format!("format = \"{format}\""))
+            };
+            for format in ["onnx", "safetensors", "gguf"] {
+                assert!(
+                    ManifestPins::default()
+                        .pin(declared(format).as_bytes())
+                        .is_ok(),
+                    "{name} {format}"
+                );
+            }
+            for format in ["custom", "pytorch", "fasttext"] {
+                rejects(&declared(format), section, field);
+            }
+        }
+    }
+    for format in ["bin.gz", ".BIN.zip"] {
+        let input = ASR.replace("format = \"onnx\"", &format!("format = \"{format}\""));
+        rejects(&input, "variants", "format");
+    }
+}
