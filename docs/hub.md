@@ -64,7 +64,7 @@ pickle の拡張子のあとに次の拡張子が続く名前も拒否する。�
 - アーカイブは `tar`、`tgz`、`tbz2`、`txz`、`tzst`、`zip`
 - 圧縮は `gz`、`bz2`、`xz`、`zst`、`z`、`lzma`、`lz4`
 
-`model.pth.json` のように別の拡張子が続く名前は拒否しない。`model.bin.gz` のような `.bin` の圧縮名も今は検査していない。
+`.bin` にも同じ規則を当てる。`model.bin.gz` は `model.bin` と同じ申告がなければ拒否する。`model.pth.json` のように別の拡張子が続く名前は拒否しない。
 
 保存先の `path`、Hub の `file`、GitHub Releases の `asset`、固定 HTTPS の末尾のファイル名を調べる。HTTPS ではパーセント表記を復号する。クエリ、フラグメント、ライセンス URL は対象外。[Hub の候補選択](../src/draft.rs)では引き続き `.bin` を除外する。pickle 系しかない場合も検索には残し、取得不可の理由と対応形式が必要なことを示す。
 
