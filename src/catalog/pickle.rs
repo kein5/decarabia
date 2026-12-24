@@ -8,7 +8,7 @@ pub(super) fn reject_unapproved(table: &Table) -> Result<(), PinError> {
     };
     for variant in table["variants"].as_array().expect("validated variants") {
         let format = variant["format"].as_str().expect("validated format").trim();
-        let name = format.strip_prefix('.').unwrap_or(format);
+        let name = uncompressed(format.strip_prefix('.').unwrap_or(format));
         if is_pickle(name) || name.eq_ignore_ascii_case("bin") {
             return Err(invalid("variants", "format"));
         }
@@ -58,8 +58,24 @@ fn is_pickle(format: &str) -> bool {
         .any(|ext| format.eq_ignore_ascii_case(ext))
 }
 
+/// Strip the archive and compression suffixes that can follow a pickle or `.bin` name.
+fn uncompressed(mut name: &str) -> &str {
+    while let Some((stem, ext)) = name.rsplit_once('.')
+        && [
+            "tar", "tgz", "tbz2", "txz", "tzst", "zip", "gz", "bz2", "xz", "zst", "z", "lzma",
+            "lz4",
+        ]
+        .iter()
+        .any(|suffix| ext.eq_ignore_ascii_case(suffix))
+    {
+        name = stem;
+    }
+    name
+}
+
 fn blocked_file(path: &str, allow_bin: bool) -> bool {
-    path.rsplit_once('.')
+    uncompressed(path)
+        .rsplit_once('.')
         .is_some_and(|(_, ext)| is_pickle(ext) || (!allow_bin && ext.eq_ignore_ascii_case("bin")))
 }
 

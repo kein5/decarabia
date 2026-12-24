@@ -59,6 +59,13 @@
 
 [カタログの検査](../src/catalog.rs)では、バリアントごとに `format` の前後の空白を除き、英字の大小を区別せずに判定する。`.bin` を許可する申告は `onnx`、`safetensors`、`gguf` のみ。形式の省略や `bin` 自体の申告は認めない。`pt`、`pth`、`ckpt`、`pkl`、`pickle` は形式名でも拡張子でも拒否する。
 
+pickle の拡張子のあとに次の拡張子が続く名前も拒否する。例は `checkpoint.pth.tar` と `model.pkl.gz`。`model.pth.tar.gz` のように重なっていても検査する。
+
+- アーカイブは `tar`、`tgz`、`tbz2`、`txz`、`tzst`、`zip`
+- 圧縮は `gz`、`bz2`、`xz`、`zst`、`z`、`lzma`、`lz4`
+
+`.bin` にも同じ規則を当てる。`model.bin.gz` は `model.bin` と同じ申告がなければ拒否する。`model.pth.json` のように別の拡張子が続く名前は拒否しない。
+
 保存先の `path`、Hub の `file`、GitHub Releases の `asset`、固定 HTTPS の末尾のファイル名を調べる。HTTPS ではパーセント表記を復号する。クエリ、フラグメント、ライセンス URL は対象外。[Hub の候補選択](../src/draft.rs)では引き続き `.bin` を除外する。pickle 系しかない場合も検索には残し、取得不可の理由と対応形式が必要なことを示す。
 
 この検査はマニフェスト作成者の申告を信頼する。ファイルの中身は調べない。pickle を `.bin` と名付けて `onnx` などを申告すると通る。`model.onnx` に改名した pickle や拡張子のないファイルも、名前だけでは検出できない。
