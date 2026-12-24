@@ -9,7 +9,7 @@ pub(super) fn reject_unapproved(table: &Table) -> Result<(), PinError> {
     for variant in table["variants"].as_array().expect("validated variants") {
         let format = variant["format"].as_str().expect("validated format").trim();
         let name = format.strip_prefix('.').unwrap_or(format);
-        if is_pickle(name) || name.eq_ignore_ascii_case("bin") {
+        if is_pickle(uncompressed(name)) || name.eq_ignore_ascii_case("bin") {
             return Err(invalid("variants", "format"));
         }
         let allow_bin = ["onnx", "safetensors", "gguf"]
@@ -58,9 +58,25 @@ fn is_pickle(format: &str) -> bool {
         .any(|ext| format.eq_ignore_ascii_case(ext))
 }
 
+/// Strip the suffixes that PyTorch, pandas and joblib write after a pickle name.
+fn uncompressed(mut name: &str) -> &str {
+    while let Some((stem, ext)) = name.rsplit_once('.')
+        && ["tar", "zip", "gz", "bz2", "xz", "zst", "z", "lzma", "lz4"]
+            .iter()
+            .any(|suffix| ext.eq_ignore_ascii_case(suffix))
+    {
+        name = stem;
+    }
+    name
+}
+
+fn extension(name: &str) -> Option<&str> {
+    name.rsplit_once('.').map(|(_, ext)| ext)
+}
+
 fn blocked_file(path: &str, allow_bin: bool) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, ext)| is_pickle(ext) || (!allow_bin && ext.eq_ignore_ascii_case("bin")))
+    extension(uncompressed(path)).is_some_and(is_pickle)
+        || (!allow_bin && extension(path).is_some_and(|ext| ext.eq_ignore_ascii_case("bin")))
 }
 
 fn blocked_url(url: &str, allow_bin: bool) -> bool {
