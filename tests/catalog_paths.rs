@@ -77,7 +77,7 @@ fn rejects_pickle_hub_files_even_with_an_onnx_destination() {
 }
 
 #[test]
-fn only_the_final_extension_identifies_a_pickle_name() {
+fn pickle_extensions_before_another_format_do_not_block_a_name() {
     let input = ASR.replace("asr/model.onnx", "archive.pkl/model.pickle.json");
     assert!(ManifestPins::default().pin(input.as_bytes()).is_ok());
 }
