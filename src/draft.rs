@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn extensionless_names_do_not_compete_with_real_weights() {
-        let files = ["onnx", "model.ONNX", "config.json"].map(candidate);
+        let files = ["onnx", ".onnx", "v1.0/onnx", "model.ONNX", "config.json"].map(candidate);
         let selected = select(&files, &BTreeMap::new()).unwrap();
         assert_eq!(selected.len(), 2);
         assert_eq!(selected[0].0.path, "model.ONNX");
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn extensionless_companions_are_not_download_candidates() {
-        let files = ["model.gguf", "json", "data"].map(candidate);
+        let files = ["model.gguf", "json", "data", "dir/.json"].map(candidate);
         let selected = select(&files, &BTreeMap::new()).unwrap();
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].0.path, "model.gguf");
@@ -284,7 +284,7 @@ mod tests {
 
     #[test]
     fn explicit_weights_need_a_file_extension() {
-        for path in ["onnx", "GGUF", "safetensors"] {
+        for path in ["onnx", "GGUF", "safetensors", ".onnx"] {
             let roles = BTreeMap::from([(path.into(), "weights".into())]);
             assert!(
                 select_explicit(&[candidate(path)], &roles).is_err(),
