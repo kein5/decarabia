@@ -217,3 +217,68 @@ fn github_release_summary_reports_pickle_only_reason_only_when_no_supported_weig
         "unexpected pickle warning when supported weights exist:\n{supported_summary}"
     );
 }
+
+#[test]
+fn select_explicit_explains_bin_only_release_without_blaming_pickle() {
+    let files = [candidate("pytorch_model.bin"), candidate("config.json")];
+    let only_support = BTreeMap::from([("config.json".into(), "support".into())]);
+    for roles in [BTreeMap::new(), only_support] {
+        let err = draft::select_explicit(&files, &roles).unwrap_err();
+        let lower = err.to_ascii_lowercase();
+        assert!(!lower.contains("pickle"), "unexpected pickle reason: {err}");
+        assert_mentions_supported_formats(err);
+    }
+}
+
+#[cfg(feature = "hub")]
+#[test]
+fn summaries_report_missing_supported_weights_for_bin_only_inventories() {
+    use decarabia::{
+        github::{ReleaseAsset, ReleaseInventory},
+        hub::Inventory,
+    };
+
+    let hub_inv = Inventory {
+        repo: "demo/repo".into(),
+        revision: "0".repeat(40),
+        gated: false,
+        files: vec![candidate("config.json"), candidate("pytorch_model.bin")],
+        tags: vec![],
+        task: None,
+        languages: vec![],
+        license: None,
+    };
+    let hub_summary = hub_inv.summary();
+    assert!(
+        !hub_summary.to_ascii_lowercase().contains("pickle"),
+        "unexpected pickle reason in Hub summary:\n{hub_summary}"
+    );
+    assert_mentions_supported_formats(&hub_summary);
+
+    let gh_inv = ReleaseInventory {
+        repo: "demo/repo".into(),
+        tag: "v1.0.0".into(),
+        html_url: "https://github.com/demo/repo/releases/tag/v1.0.0".into(),
+        prerelease: false,
+        assets: vec![
+            ReleaseAsset {
+                id: 1,
+                name: "config.json".into(),
+                size: 16,
+                digest: None,
+            },
+            ReleaseAsset {
+                id: 2,
+                name: "pytorch_model.bin".into(),
+                size: 64,
+                digest: None,
+            },
+        ],
+    };
+    let gh_summary = gh_inv.summary();
+    assert!(
+        !gh_summary.to_ascii_lowercase().contains("pickle"),
+        "unexpected pickle reason in GitHub summary:\n{gh_summary}"
+    );
+    assert_mentions_supported_formats(&gh_summary);
+}
