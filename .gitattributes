@@ -1,3 +1,8 @@
 /tests/fixtures/demo/** -text
 # Preserve the Rust distribution's generated notice, including whitespace.
 /COPYRIGHT-library.html -text -whitespace linguist-generated
+# Keep shipped license and notice files on LF across Windows checkouts.
+/LICENSE text eol=lf
+/THIRD-PARTY-NOTICES.txt text eol=lf
+/COPYING.MinGW-w64-runtime.txt text eol=lf
+/LINUX-RUNTIME-NOTICES.txt text eol=lf
