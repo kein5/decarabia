@@ -3,6 +3,8 @@
 mod pickle;
 mod schema;
 
+pub(crate) use pickle::is_pickle_file;
+
 use crate::{
     integrity::Sha256Digest,
     manifest::{PackageId, PackageVersion, RelativeFile},

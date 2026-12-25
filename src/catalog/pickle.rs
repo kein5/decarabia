@@ -73,6 +73,10 @@ fn uncompressed(mut name: &str) -> &str {
     name
 }
 
+pub(crate) fn is_pickle_file(path: &str) -> bool {
+    blocked_file(path, true)
+}
+
 fn blocked_file(path: &str, allow_bin: bool) -> bool {
     uncompressed(path)
         .rsplit_once('.')

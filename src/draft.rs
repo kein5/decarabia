@@ -92,6 +92,26 @@ impl Candidate {
         Ok(actual)
     }
 }
+const PICKLE_REJECTED: &str =
+    "pickle files are rejected; supported formats are safetensors, onnx, or gguf";
+const NO_SUPPORTED_WEIGHTS_PICKLE: &str = "no supported weights found: pickle files are rejected; supported formats are safetensors, onnx, or gguf";
+const NO_SUPPORTED_WEIGHTS: &str =
+    "no supported weights found: supported formats are safetensors, onnx, or gguf";
+
+pub(crate) fn unsupported_weights_reason(files: &[Candidate]) -> Option<&'static str> {
+    if files.iter().any(|f| f.kind() == Kind::Weights) {
+        return None;
+    }
+    if files
+        .iter()
+        .any(|f| crate::catalog::is_pickle_file(&f.path))
+    {
+        Some(NO_SUPPORTED_WEIGHTS_PICKLE)
+    } else {
+        Some(NO_SUPPORTED_WEIGHTS)
+    }
+}
+
 /// Explicit roles override suggestions, including exclusion with "skip".
 pub fn select<'a>(
     files: &'a [Candidate],
@@ -105,7 +125,13 @@ pub fn select<'a>(
     for file in files {
         let role = match roles.get(&file.path) {
             Some(s) if s == "skip" => continue,
-            Some(s) if s.trim().is_empty() || file.kind() == Kind::Excluded => {
+            Some(s) if s.trim().is_empty() => {
+                return Err("unsupported file or empty role");
+            }
+            Some(_) if crate::catalog::is_pickle_file(&file.path) => {
+                return Err(PICKLE_REJECTED);
+            }
+            Some(_) if file.kind() == Kind::Excluded => {
                 return Err("unsupported file or empty role");
             }
             Some(s) => s.as_str(),
@@ -122,6 +148,9 @@ pub fn select<'a>(
         .iter()
         .any(|(f, r)| r == "weights" && f.kind() == Kind::Weights)
     {
+        if let Some(reason) = unsupported_weights_reason(files) {
+            return Err(reason);
+        }
         return Err("select supported weights explicitly");
     }
     Ok(output)
@@ -133,6 +162,9 @@ pub fn select_explicit<'a>(
     roles: &BTreeMap<String, String>,
 ) -> Result<Vec<(&'a Candidate, String)>, &'static str> {
     if roles.is_empty() {
+        if let Some(reason) = unsupported_weights_reason(files) {
+            return Err(reason);
+        }
         return Err("explicit file selection required: pass --file ASSET=ROLE");
     }
     if roles.keys().any(|k| !files.iter().any(|f| &f.path == k)) {
@@ -146,7 +178,13 @@ pub fn select_explicit<'a>(
         if role == "skip" {
             continue;
         }
-        if role.trim().is_empty() || file.kind() == Kind::Excluded {
+        if role.trim().is_empty() {
+            return Err("unsupported file or empty role");
+        }
+        if crate::catalog::is_pickle_file(&file.path) {
+            return Err(PICKLE_REJECTED);
+        }
+        if file.kind() == Kind::Excluded {
             return Err("unsupported file or empty role");
         }
         output.push((file, role.clone()));
@@ -155,6 +193,9 @@ pub fn select_explicit<'a>(
         .iter()
         .any(|(f, r)| r == "weights" && f.kind() == Kind::Weights)
     {
+        if let Some(reason) = unsupported_weights_reason(files) {
+            return Err(reason);
+        }
         return Err("select supported weights explicitly");
     }
     Ok(output)

@@ -110,6 +110,10 @@ impl ReleaseInventory {
             )
             .unwrap();
         }
+        let candidates = self.candidates();
+        if let Some(reason) = crate::draft::unsupported_weights_reason(&candidates) {
+            writeln!(s, "note: {reason}").unwrap();
+        }
         s
     }
 
