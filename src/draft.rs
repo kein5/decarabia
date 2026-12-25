@@ -63,7 +63,10 @@ impl Candidate {
         if self.size == 0 || self.path.parse::<RelativeFile>().is_err() {
             return Kind::Excluded;
         }
-        match path.rsplit('.').next().unwrap() {
+        let Some((_, extension)) = path.rsplit_once('.') else {
+            return Kind::Excluded;
+        };
+        match extension {
             "safetensors" | "onnx" | "gguf" => Kind::Weights,
             "json" | "txt" | "vocab" | "spm" | "model" | "data" | "tiktoken" | "onnx_data" => {
                 Kind::Support
