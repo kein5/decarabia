@@ -1,6 +1,6 @@
 //! Reviewable Hub metadata. A draft cannot be installed as a lock.
 use crate::{integrity::Sha256Digest, manifest::RelativeFile};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 pub const UNKNOWN: &str = "LicenseRef-Unknown";
 pub const RELEASE_TERMS: &str = "LicenseRef-GitHub-Release-Terms";
@@ -59,14 +59,16 @@ pub enum Kind {
 }
 impl Candidate {
     pub fn kind(&self) -> Kind {
-        let path = self.path.to_ascii_lowercase();
         if self.size == 0 || self.path.parse::<RelativeFile>().is_err() {
             return Kind::Excluded;
         }
-        let Some((_, extension)) = path.rsplit_once('.') else {
+        let Some(extension) = Path::new(&self.path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+        else {
             return Kind::Excluded;
         };
-        match extension {
+        match extension.to_ascii_lowercase().as_str() {
             "safetensors" | "onnx" | "gguf" => Kind::Weights,
             "json" | "txt" | "vocab" | "spm" | "model" | "data" | "tiktoken" | "onnx_data" => {
                 Kind::Support
