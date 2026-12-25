@@ -12,7 +12,7 @@
 <p align="center">
   <a href="#build-and-test">Build and test</a> ·
   <a href="#rust-library">Rust library</a> ·
-  <a href="#offline-demo">Offline demo</a> ·
+  <a href="#try-a-hub-model">Try a Hub model</a> ·
   <a href="docs/proposal.md">Proposal</a> ·
   <a href="docs/design.md">version plan</a> ·
   <a href="LICENSE">MIT license</a>
@@ -24,7 +24,7 @@
 </p>
 
 > [!IMPORTANT]
-> The 0.1.0 CLI works offline. It does not fetch model files or license texts from the network. Supply a trusted local catalog, license texts, and model files. Downloads and recovery are planned for a later version.
+> The released 0.1.0 CLI works offline. The following commands describe development builds. Online commands require the optional `hub` feature.
 
 Copy a speech recognition model's weights to another PC and you may find that a dictionary is missing or a configuration file belongs to a different version.
 
@@ -40,6 +40,89 @@ cargo test --locked
 cargo run --locked --bin decarabia -- --help
 cargo run --locked --bin decarabia -- --version
 ```
+
+## Try a Hub model
+
+The optional `hub` feature adds synchronous HTTPS through libcurl. On Linux, install the development packages for libcurl, OpenSSL and pkg-config. On Windows, use the MSVC C++ build tools and Windows SDK. The example uses a public voice activity detector. No Hub token is needed. The CLI checks files and does not run inference.
+
+### Linux x86-64
+
+Run in Bash at the repository root. Use a new private directory on a local filesystem.
+
+```bash
+cargo build --locked --features hub
+cargo test --locked --features hub
+bin="$PWD/target/debug/decarabia"
+work=$(mktemp -d)
+export DECARABIA_HOME="$work/store"
+ref=onnx-community/silero-vad@e71cae966052b992a7eca6b17738916ce0eca4ec
+"$bin" search silero-vad --task voice-activity-detection --license mit
+"$bin" info "$ref"
+plan=(install "$ref" "$work/bundle" local/silero-vad 1.0.0 onnxruntime 1.18.0 onnx --file onnx/model_int8.onnx=weights)
+"$bin" "${plan[@]}"
+```
+
+Review the MIT text, source, runtime assumptions, files and total size. The runtime arguments describe your target. The Hub cannot certify compatibility or identify every dependency. Stop here to decline. If you approve the plan, paste only its 64-character review hash.
+
+```bash
+read -r -p 'Review hash: ' approval
+"$bin" "${plan[@]}" --accept "$approval"
+"$bin" tag add local/silero-vad voice
+"$bin" list --task voice-activity-detection --tag voice --hub-tag license:mit
+"$bin" verify local/silero-vad
+sha256sum "$("$bin" path local/silero-vad)/onnx/model_int8.onnx"
+"$bin" doctor
+```
+
+### Windows x86-64 acceptance procedure
+
+The NTFS check passed on `3708451cca85`. Repeat it after the GitHub Releases changes. Use PowerShell from the repository root in a new session.
+
+```powershell
+cargo build --locked --features hub
+cargo test --locked --features hub
+$bin = (Resolve-Path .\target\debug\decarabia.exe).Path
+$work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+$env:DECARABIA_HOME = Join-Path $work store
+$ref = 'onnx-community/silero-vad@e71cae966052b992a7eca6b17738916ce0eca4ec'
+& $bin search silero-vad --task voice-activity-detection --license mit
+& $bin info $ref
+$plan = @('install', $ref, (Join-Path $work bundle), 'local/silero-vad', '1.0.0', 'onnxruntime', '1.18.0', 'onnx', '--file', 'onnx/model_int8.onnx=weights')
+& $bin @plan
+```
+
+Review the printed terms and selection. Continue only if you approve.
+
+```powershell
+$approval = Read-Host 'Review hash'
+& $bin @plan --accept $approval
+& $bin tag add local/silero-vad voice
+& $bin list --task voice-activity-detection --tag voice --hub-tag license:mit
+& $bin verify local/silero-vad
+$view = & $bin path local/silero-vad
+Get-FileHash -Algorithm SHA256 (Join-Path $view 'onnx\model_int8.onnx')
+& $bin doctor
+```
+
+### What to check on both systems
+
+- Search returns `onnx-community/silero-vad`. The pinned inventory offers several ONNX files. Omitting the selection must stop the install. Preview must create no model files.
+- The approved plan downloads the selected 639,383-byte file. Its SHA-256 is `90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776`. The generated `bundle/decarabia.lock` records `hub-api`. A file without an upstream SHA-256 gets `first-download` and a digest computed after approval.
+- The filtered list contains one registration, verify reports one file, and doctor reports `ok`. A different personal tag should yield no rows. Record the OS, commit, command results and file hash. Never include tokens or signed redirects.
+
+Use `--file path=skip` to exclude a suggested companion and `--file path=role` to assign a role. Unsupported formats, including pickle candidates, cannot be enabled by assigning a role. When terms are unknown the CLI requires a second, separate `--accept-unknown` with the same review hash. Acknowledging uncertainty grants no rights. Gated downloads require approval on the Hub and an existing `HF_TOKEN` environment variable. Direct connections require a public IPv4 address.
+
+Keep the generated bundle. Repeat the approved command after interruption. To reproduce an existing lock, use `decarabia sync PROJECT BUNDLE LOCK --accept LOCK_SHA256` with the final lock hash. Review the original terms first. The lock hash differs from the review hash. A trusted local bundle may also declare fixed HTTPS files. The transport accepts simple HTTPS origins without URL credentials, explicit ports or query parameters. For Hub downloads, redirects outside the source origin are restricted to supported Hub delivery hosts.
+
+## Manage local files
+
+`decarabia list` accepts repeated filters. Values on one axis are alternatives. Different axes must all match. Use `--task`, `--language`, `--tag` and `--hub-tag` to distinguish the namespaces. Personal tags survive upgrades and reinstallation. Delete one with `decarabia tag remove PACKAGE TAG`.
+
+`decarabia remove PACKAGE --project OWNER` unregisters a root. The project argument is optional if only one owner exists. Old stores use the conservative owner `legacy`. Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Close applications using old paths first. Running applications do not yet hold leases. `doctor` reports damaged registrations and interrupted work. Automatic repair is deferred.
+
+## Offline use
+
+Default builds have no network dependencies. Use `decarabia resolve PROJECT BUNDLE LOCK RUNTIME VERSION FORMAT`, review the terms, then run `decarabia import PROJECT BUNDLE LOCK SOURCE --accept LOCK_SHA256`. Each user must approve the reviewed inputs independently.
 
 ## Offline demo
 
@@ -81,12 +164,14 @@ For your own bundle, put one manifest per release in `catalog/NAME.toml`. Put th
 
 Failures opening or initializing the database and insufficient space (`NO_SPACE`) return exit code 4. Check the reported path and write permissions. On Windows, choose a shorter absolute `DECARABIA_HOME` if a path exceeds the filesystem limit. Use the same store for subsequent commands. Invalid arguments return 2, missing or incorrect approval returns 3, and content verification failures return 5.
 
-`verify` checks every view file and blob in the named package's generation. Keep older paths if you need the original group of packages after another import.
+`verify` checks every view file and blob in the named package's generation. An old path may disappear after manual collection.
 
 ## Rust library
 
 | Module | What you can do today |
 | --- | --- |
+| [`decarabia::hub`](src/hub.rs) | Search and inspect models with the optional hub feature. |
+| [`decarabia::offline::online`](src/offline/online.rs) | Run install or sync on a worker. Return false from the progress callback to cancel. |
 | [`decarabia::offline`](src/offline.rs) | Resolve a bundle, import a generation, list packages, locate a view, and verify its contents. |
 | [`decarabia::manifest`](src/manifest.rs) | Validate package and variant IDs, stable package versions, and individual relative file names. Look up files by role. |
 | [`decarabia::catalog`](src/catalog.rs) | Keep in-memory pins for manifest bytes and detect changes to the same package ID and version. Compute a catalog snapshot ID from relative paths and manifest hashes. |
@@ -98,13 +183,6 @@ Failures opening or initializing the database and insufficient space (`NO_SPACE`
 | [`decarabia::capacity`](src/capacity.rs) | Estimate the bytes left to download after a restart or resume. Calculate disk space separately for missing files, app copies, and a reserve. |
 | [`decarabia::resume`](src/resume.rs) | Decide whether to restart a download, resume from a checkpoint, or verify the file on disk. |
 | [`decarabia::terms`](src/terms.rs) | Find missing approvals for a plan by matching the user, release, variant, scope, and license terms. |
-
-## Planned workflow
-
-1. **Choose a model.** Search for a model that works with your runtime. Check the download size, required disk space, and terms of use for the model and its dependencies.
-2. **Fetch the files.** Accept the required terms and start the download. If the source supports resumable downloads, you can pick up where you left off after a dropped connection.
-3. **Reuse verified files.** Apps running under the same user account can share files in the store. An app that needs its own copy may require extra disk space.
-4. **Repair or remove a model.** Check for missing or corrupt files and repair only those files. Removing a model from one app leaves files used by other apps in place.
 
 ASTAROT is the first planned integration. Other apps can use the Rust library too. Each app runs inference with its own engine.
 

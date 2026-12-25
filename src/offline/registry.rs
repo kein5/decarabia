@@ -176,6 +176,7 @@ fn initialize(root: &Path) -> Result<Connection> {
  CREATE INDEX IF NOT EXISTS by_tag ON metadata(kind,value);
  CREATE TABLE IF NOT EXISTS user_tags(package TEXT,value TEXT,PRIMARY KEY(package,value));
  CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,state TEXT,reserved INTEGER,generation TEXT);
+ CREATE TABLE IF NOT EXISTS reviews(job TEXT,actor TEXT,unknown_terms INTEGER,approved_at INTEGER);
  CREATE TABLE IF NOT EXISTS targets(job TEXT,package TEXT,previous TEXT,PRIMARY KEY(job,package));
  CREATE TABLE IF NOT EXISTS checkpoints(job TEXT,source TEXT,size INTEGER,digest TEXT,n INTEGER,etag TEXT,PRIMARY KEY(job,source));
  CREATE TABLE IF NOT EXISTS garbage(kind TEXT,name TEXT,PRIMARY KEY(kind,name));
@@ -336,7 +337,18 @@ pub(super) fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<St
         |r| r.get(0),
     )?;
     check_space(&root, plan, reserved.try_into()?)?;
-    let generation: String = tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+    let generation: String = if let Some(job) = &plan.job {
+        tx.query_row(
+            "SELECT generation FROM jobs WHERE id=? AND state='materializing'",
+            [job],
+            |r| r.get(0),
+        )?
+    } else {
+        tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?
+    };
+    if generation.len() != 32 || !generation.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid generation".into());
+    }
     let job = root.join("staging").join(&generation);
     directory(&root, job.parent().unwrap(), true)?;
     fs::create_dir(&job)?;
