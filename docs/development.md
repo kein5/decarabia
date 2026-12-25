@@ -83,11 +83,32 @@ rmdir "$volume"
 
 依存、機能フラグ、対象環境、Rust 版の変更時と配布前に、固定版の Rust でリポジトリ直下から `cargo fetch --locked`、`python3 docs/notices.py`（Python 3.11 以上）を実行する。Linux GNU と Windows GNU・MSVC（いずれも x86-64）の `cargo tree --locked --target <target> -e normal` と [第三者告知](../THIRD-PARTY-NOTICES.txt) を照合する。新しいクレートの原文、追加の権利表示、Unicode データの版、[Rust 標準ライブラリの告知](../COPYRIGHT-library.html)と例外条項を確認し、必要なら生成処理を直して再生成する。両ファイルの差分を依存や Rust 版の変更と一緒にコミットする。
 
-各対象のビルド環境で次を行う。
+### 下書きを作るまで
 
-1. `cargo build --release --locked` で作成した `target/release/decarabia`（Windows は `decarabia.exe`）を空の配布用ディレクトリに置く。実際のツールチェーンでリンクしたランタイムの追加告知を確認する。Windows GNU では WinLibs の MinGW-w64 CRT の採用オブジェクトを同じ版のソースと照合してから配布を判断する。
-2. 直下の `LICENSE`、`THIRD-PARTY-NOTICES.txt`、`COPYRIGHT-library.html` を実行ファイルと同じ場所にコピーし、必要な追加告知を含めて固める（Windows は ZIP）。`tests/fixtures` は含めない。
-3. 別の空ディレクトリに展開し、3件の文書が元ファイルと一致し、フィクスチャがないことを確認する。展開した実行ファイルで `--version` と [オフラインデモ](../README.md#offline-demo)を試す。デモの入力はソースツリーから用意する。
+1. `Cargo.toml` の版を上げ、同じ版の `docs/release-notes-<version>.md` を用意する。変更が `main` に入ったら、GitHub Actions の [Release](../.github/workflows/release.yml) で `main` を選んで手動で実行する。通常の PR 検査ではこの処理は動かない。
+2. `notices` は上記の告知を再生成し、コミットした内容と異なれば停止する。続いて Linux GNU と Windows GNU の x86-64 版を既定の機能でビルドする。Windows では固定した WinLibs の SHA-256 とリンカーの場所を確かめる。
+3. `release` は同じ版のリリースが見つかった場合や、リリースノートがない場合に停止する。梱包前に各 OS の同梱文書を `cmp -s` でリポジトリのファイルと照合し、改行を含めて違いがあれば停止する。
+
+両方に `LICENSE`、`THIRD-PARTY-NOTICES.txt`、`COPYRIGHT-library.html` を含める。各 OS の追加告知とビルド直後の実行ファイルは次のとおり。
+
+| 配布物 | 追加告知 | 実行ファイル |
+| --- | --- | --- |
+| Linux tar.gz | `LINUX-RUNTIME-NOTICES.txt` | `target/release/decarabia` |
+| Windows ZIP | `COPYING.MinGW-w64-runtime.txt` | `target/x86_64-pc-windows-gnu/release/decarabia.exe` |
+
+[改行の設定](../.gitattributes)でテキストの改行を LF に固定し、HTML は変換せずに保つ。Linux 版は梱包前に実行ファイルの権限を 0755 に戻す。
+
+### 公開を承認する前に
+
+`release` は両アーカイブのビルド来歴を証明し、下書きに両アーカイブと `SHA256SUMS` を添付する。自動検査では下書きの状態と添付数が3件であることを確認する。
+
+実行前に GitHub の環境 `release` で承認者の設定を確認しておく。`publish` が承認を待っている間に、配布担当者が次を確認する。
+
+1. 下書きから3件を同じ空のディレクトリにダウンロードする。そこで `sha256sum -c SHA256SUMS` を実行し、両アーカイブのハッシュが一致することを確かめる。
+2. 対象ごとに別の空ディレクトリに展開する。表の追加告知を含む文書4件が対象コミットと一致し、`tests/fixtures` が入っていないことを確かめる。実際にリンクしたランタイムの告知も確認する。Windows GNU では WinLibs の MinGW-w64 CRT の採用オブジェクトを同じ版のソースと照合する。
+3. 各対象環境で展開した実行ファイルの `--version` と[オフラインデモ](../README.md#offline-demo)を確認する。デモの入力はソースツリーから用意する。
+
+確認が済むまで承認しない。承認すると `publish` が下書きを公開する。
 
 ## スキルの出典
 
