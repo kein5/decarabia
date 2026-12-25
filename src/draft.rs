@@ -1,6 +1,6 @@
 //! Reviewable Hub metadata. A draft cannot be installed as a lock.
 use crate::{integrity::Sha256Digest, manifest::RelativeFile};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 pub const UNKNOWN: &str = "LicenseRef-Unknown";
 pub const RELEASE_TERMS: &str = "LicenseRef-GitHub-Release-Terms";
@@ -59,11 +59,16 @@ pub enum Kind {
 }
 impl Candidate {
     pub fn kind(&self) -> Kind {
-        let path = self.path.to_ascii_lowercase();
         if self.size == 0 || self.path.parse::<RelativeFile>().is_err() {
             return Kind::Excluded;
         }
-        match path.rsplit('.').next().unwrap() {
+        let Some(extension) = Path::new(&self.path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+        else {
+            return Kind::Excluded;
+        };
+        match extension.to_ascii_lowercase().as_str() {
             "safetensors" | "onnx" | "gguf" => Kind::Weights,
             "json" | "txt" | "vocab" | "spm" | "model" | "data" | "tiktoken" | "onnx_data" => {
                 Kind::Support
@@ -252,5 +257,43 @@ mod tests {
         assert!(approve("x", true, Some("x"), None).is_err());
         assert!(approve("x", true, Some("x"), Some("y")).is_err());
         assert!(approve("x", true, Some("x"), Some("x")).is_ok());
+    }
+
+    fn candidate(path: &str) -> Candidate {
+        Candidate {
+            path: path.into(),
+            size: 1,
+            expected: None,
+        }
+    }
+
+    #[test]
+    fn extensionless_names_do_not_compete_with_real_weights() {
+        let files = ["onnx", ".onnx", "v1.0/onnx", "model.ONNX", "config.json"].map(candidate);
+        let selected = select(&files, &BTreeMap::new()).unwrap();
+        assert_eq!(selected.len(), 2);
+        assert_eq!(selected[0].0.path, "model.ONNX");
+        assert_eq!(selected[1].0.path, "config.json");
+    }
+
+    #[test]
+    fn extensionless_companions_are_not_download_candidates() {
+        let files = ["model.gguf", "json", "data", "dir/.json"].map(candidate);
+        let selected = select(&files, &BTreeMap::new()).unwrap();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].0.path, "model.gguf");
+    }
+
+    #[test]
+    fn explicit_weights_need_a_file_extension() {
+        for path in ["onnx", "GGUF", "safetensors", ".onnx"] {
+            let roles = BTreeMap::from([(path.into(), "weights".into())]);
+            assert!(
+                select_explicit(&[candidate(path)], &roles).is_err(),
+                "{path}"
+            );
+        }
+        let roles = BTreeMap::from([("model.safetensors".into(), "weights".into())]);
+        assert!(select_explicit(&[candidate("model.safetensors")], &roles).is_ok());
     }
 }
