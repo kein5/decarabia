@@ -176,6 +176,18 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          for file in LICENSE THIRD-PARTY-NOTICES.txt COPYRIGHT-library.html LINUX-RUNTIME-NOTICES.txt; do
+            if ! cmp -s "$file" "dist/linux-package/$file"; then
+              echo "::error::$file in linux-package differs from the committed file."
+              exit 1
+            fi
+          done
+          for file in LICENSE THIRD-PARTY-NOTICES.txt COPYRIGHT-library.html COPYING.MinGW-w64-runtime.txt; do
+            if ! cmp -s "$file" "dist/windows-package/$file"; then
+              echo "::error::$file in windows-package differs from the committed file."
+              exit 1
+            fi
+          done
           linux_dir="decarabia-$VERSION-x86_64-unknown-linux-gnu"
           mkdir -p "dist/tar-root/$linux_dir"
           cp dist/linux-package/* "dist/tar-root/$linux_dir/"
