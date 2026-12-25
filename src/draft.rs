@@ -253,4 +253,42 @@ mod tests {
         assert!(approve("x", true, Some("x"), Some("y")).is_err());
         assert!(approve("x", true, Some("x"), Some("x")).is_ok());
     }
+
+    fn candidate(path: &str) -> Candidate {
+        Candidate {
+            path: path.into(),
+            size: 1,
+            expected: None,
+        }
+    }
+
+    #[test]
+    fn extensionless_names_do_not_compete_with_real_weights() {
+        let files = ["onnx", "model.ONNX", "config.json"].map(candidate);
+        let selected = select(&files, &BTreeMap::new()).unwrap();
+        assert_eq!(selected.len(), 2);
+        assert_eq!(selected[0].0.path, "model.ONNX");
+        assert_eq!(selected[1].0.path, "config.json");
+    }
+
+    #[test]
+    fn extensionless_companions_are_not_download_candidates() {
+        let files = ["model.gguf", "json", "data"].map(candidate);
+        let selected = select(&files, &BTreeMap::new()).unwrap();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].0.path, "model.gguf");
+    }
+
+    #[test]
+    fn explicit_weights_need_a_file_extension() {
+        for path in ["onnx", "GGUF", "safetensors"] {
+            let roles = BTreeMap::from([(path.into(), "weights".into())]);
+            assert!(
+                select_explicit(&[candidate(path)], &roles).is_err(),
+                "{path}"
+            );
+        }
+        let roles = BTreeMap::from([("model.safetensors".into(), "weights".into())]);
+        assert!(select_explicit(&[candidate("model.safetensors")], &roles).is_ok());
+    }
 }
