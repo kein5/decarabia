@@ -112,6 +112,9 @@ impl Inventory {
         for f in &self.files {
             writeln!(s, "{:?} {} {:?} {}", f.kind(), f.size, f.path, f.origin()).unwrap();
         }
+        if let Some(reason) = crate::draft::unsupported_weights_reason(&self.files) {
+            writeln!(s, "note: {reason}").unwrap();
+        }
         s
     }
     pub(crate) fn terms(&self) -> Result<(String, String, String)> {
