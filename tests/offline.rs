@@ -90,6 +90,21 @@ version = "^1"
         )
     }
 }
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn import_preserves_v0_1_0_lock_and_verifies_both_packages() {
+    let d = Demo::new("legacy-lock");
+    let original = include_bytes!("fixtures/v0.1.0-linux-x86_64.lock");
+    let lock = d.0.join("lock");
+    fs::write(&lock, original).unwrap();
+    let hash = Sha256Digest::from_bytes(original).to_string();
+    d.import("a", &hash, 0);
+    for package in ["demo/ja-asr", "demo/logmel"] {
+        d.run("a", &["verify", package], 0);
+    }
+    assert_eq!(fs::read(lock).unwrap().as_slice(), original);
+}
+
 #[test]
 fn reproduce_and_check_two_independent_stores() {
     let d = Demo::new("roundtrip");
