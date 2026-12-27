@@ -523,11 +523,19 @@ pub(super) fn verify_generation(
     conn: &Connection,
     generation: &str,
 ) -> Result<String> {
+    let (lock, hash): (String, String) = conn.query_row(
+        "SELECT lock_text, lock_hash FROM generations WHERE generation=?",
+        [generation],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let mut errors = vec![];
+    if Sha256Digest::from_bytes(lock.as_bytes()).to_string() != hash {
+        errors.push("stored lock digest mismatch".to_owned());
+    }
     let mut stmt = conn.prepare(
         "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
     )?;
     let mut rows = stmt.query([&generation])?;
-    let mut errors = vec![];
     let mut count = 0;
     while let Some(row) = rows.next()? {
         let file = Artifact {
