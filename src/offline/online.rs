@@ -517,7 +517,7 @@ fn sync_with(
     connect: impl Fn(&str) -> Result<curl::easy::Easy>,
 ) -> Result<String> {
     let bytes = fs::read_to_string(lock)?;
-    let table = bytes.parse::<Table>()?;
+    let table = parse_lock(&bytes)?;
     let plan = plan::build(
         project,
         bundle,
@@ -695,6 +695,30 @@ mod tests {
             .next()
             .unwrap()
             .to_owned()
+    }
+
+    #[test]
+    fn sync_checks_lock_version_before_reading_project() {
+        let work = TempDir::new("lock-version");
+        let lock = work.0.join("decarabia.lock");
+        fs::write(
+            &lock,
+            "schema_version = 2\nruntime = 'ort'\nruntime_version = '1.0.0'\nformat = 'onnx'",
+        )
+        .unwrap();
+        let missing = work.0.join("missing");
+        let err = sync_with(
+            &missing,
+            &missing,
+            &missing,
+            &lock,
+            Approval::default(),
+            &mut |_| true,
+            |_| panic!("unexpected connection"),
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "expected lock schema_version = 1");
+        assert!(!missing.exists());
     }
 
     #[test]
