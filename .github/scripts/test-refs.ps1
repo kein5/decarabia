@@ -5,6 +5,7 @@ $image = Join-Path $work 'store.vhdx'
 $script = Join-Path $work 'create.txt'
 $originalTmp = $env:TMP
 $originalTemp = $env:TEMP
+$completed = $false
 try {
     @"
 create vdisk file="$image" maximum=4096 type=expandable
@@ -26,17 +27,21 @@ attach vdisk
     }
     $env:TMP = $env:TEMP = "$($volume.DriveLetter):\"
     Write-Host "Running offline tests on $($volume.FileSystem) at $env:TMP"
+    cargo test --locked --lib offline::clone::probe_block_clone -- --ignored --nocapture
+    if ($LASTEXITCODE) { throw "clone probe failed ($LASTEXITCODE)" }
     cargo test --locked --test offline
     if ($LASTEXITCODE) { throw "offline tests failed ($LASTEXITCODE)" }
+    $completed = $true
 } finally {
     $env:TMP = $originalTmp
     $env:TEMP = $originalTemp
-    if (Test-Path $image) {
-        if ((Get-DiskImage -ImagePath $image).Attached) {
+    try {
+        if ((Test-Path -LiteralPath $image) -and (Get-DiskImage -ImagePath $image).Attached) {
             Dismount-DiskImage -ImagePath $image
         }
-        Remove-Item -LiteralPath $image
+        Remove-Item -LiteralPath $work.FullName -Recurse -Force
+    } catch {
+        if ($completed) { throw }
+        Write-Warning "ReFS cleanup also failed: $_"
     }
-    Remove-Item -LiteralPath $script
-    Remove-Item -LiteralPath $work.FullName
 }
