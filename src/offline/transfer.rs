@@ -113,6 +113,45 @@ impl Job {
             _guard: guard,
         })
     }
+    pub(super) fn record_review(&self, unknown: bool) -> Result<()> {
+        let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" })
+            .unwrap_or_else(|_| "store-owner".into());
+        self.db.execute(
+            "INSERT INTO reviews VALUES(?,?,?,unixepoch())",
+            params![self.id, user, unknown],
+        )?;
+        Ok(())
+    }
+    pub(super) fn materialize(&self) -> Result<()> {
+        let previous: Option<String> =
+            self.db
+                .query_row("SELECT generation FROM jobs WHERE id=?", [&self.id], |r| {
+                    r.get(0)
+                })?;
+        if let Some(name) = previous {
+            if name.len() != 32 || !name.bytes().all(|c| c.is_ascii_hexdigit()) {
+                return Err("invalid pending generation".into());
+            }
+            if self.db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM generations WHERE generation=?)",
+                [&name],
+                |r| r.get::<_, bool>(0),
+            )? {
+                return Err("generation already published".into());
+            }
+            // Only this locked job can own an unpublished generation. Rebuild
+            // from verified blobs instead of trusting the abandoned tree.
+            for base in ["views", "staging"] {
+                let path = self.root.join(base).join(&name);
+                if path.try_exists()? {
+                    registry::directory(&self.root, &path, false)?;
+                    fs::remove_dir_all(path)?;
+                }
+            }
+        }
+        self.db.execute("UPDATE jobs SET state='materializing',generation=lower(hex(randomblob(16))) WHERE id=?",[&self.id])?;
+        Ok(())
+    }
     pub fn queue(&mut self, needed: u64) -> Result<()> {
         let tx = self
             .db
@@ -265,6 +304,13 @@ impl Job {
             },
             connect,
         )?;
+        if !progress(Progress {
+            job: &self.id,
+            received: size.get(),
+            total: size.get(),
+        }) {
+            return Err("CANCELLED".into());
+        }
         self.state("verifying")?;
         out.rewind()?;
         let mut hash = Sha256::new();

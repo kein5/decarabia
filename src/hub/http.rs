@@ -43,7 +43,20 @@ pub(crate) fn host(url: &str) -> Result<&str> {
     Ok(h)
 }
 
+#[cfg(test)]
+thread_local! {pub(crate) static MOCK:std::cell::Cell<Option<std::net::SocketAddr>>=const{std::cell::Cell::new(None)};}
 pub(crate) fn connection(url: &str) -> Result<Easy> {
+    #[cfg(test)]
+    if let Some(address) = MOCK.get() {
+        let mut e = Easy::new();
+        e.proxy("")?;
+        e.url(&format!(
+            "http://{address}/{}",
+            url.strip_prefix("https://").unwrap()
+        ))?;
+        e.timeout(Duration::from_secs(5))?;
+        return Ok(e);
+    }
     let name = host(url)?;
     let ip = (name, 443)
         .to_socket_addrs()?
