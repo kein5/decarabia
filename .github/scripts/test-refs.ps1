@@ -7,10 +7,13 @@ $originalTmp = $env:TMP
 $originalTemp = $env:TEMP
 $completed = $false
 try {
-    @"
-create vdisk file="$image" maximum=4096 type=expandable
-attach vdisk
-"@ | Set-Content -Path $script -Encoding Unicode
+    # Keep the DiskPart commands BOM-free with Windows line endings.
+    $commands = @(
+        "create vdisk file=`"$image`" maximum=4096 type=expandable"
+        'attach vdisk'
+        ''
+    )
+    Set-Content -LiteralPath $script -Value ($commands -join "`r`n") -Encoding ascii -NoNewline
     diskpart.exe /s $script
     if ($LASTEXITCODE) { throw "diskpart failed ($LASTEXITCODE)" }
 
