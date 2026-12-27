@@ -1,0 +1,98 @@
+arch = "x86_64"
+format = "onnx"
+os = "linux"
+request_sha256 = "0826e87e1a876f730570d9c48d1d9485267e9756c6e93dbf6078708847efdbb6"
+runtime = "onnxruntime"
+runtime_version = "1.18.0"
+schema_version = 1
+snapshot = "68522784e54c572b0e62519f8890cb6928ed010c3eba12afeaeb30078aa63985"
+
+[[packages]]
+id = "demo/ja-asr"
+import_dir = "ja-asr"
+manifest_sha256 = "3ff9ffd5cffa931baf6fe326484377889dedbad921cfd455ae4ed626a8aaa5aa"
+version = "1.2.0"
+
+[packages.license]
+expression = "LicenseRef-Demo-ASR"
+redistribution = "denied"
+requires_acceptance = true
+text_sha256 = "34d65b559555dbada9401f1fef467f38472a6eb37aa68057583cdfc3bd58cc66"
+url = "https://example.org/asr/terms-v2.txt"
+
+[packages.variant]
+format = "onnx"
+id = "onnx-cpu"
+precision = "fp32"
+
+[[packages.variant.artifacts]]
+path = "asr/config.json"
+role = "config"
+sha256 = "3e98d51744a8f6332d636e5a8ed5cb389f7435847ebb8d6815d23c5cd903a597"
+size = 22
+
+[packages.variant.artifacts.source]
+file = "cpu/config.json"
+kind = "huggingface"
+repo = "demo/ja-asr"
+revision = "0123456789abcdef0123456789abcdef01234567"
+
+[[packages.variant.artifacts]]
+path = "asr/model.onnx"
+role = "weights"
+sha256 = "27d147451e659f0d9716abd7f82a60f0ee628d4f383ec55912581ae96856552b"
+size = 22
+
+[packages.variant.artifacts.source]
+file = "cpu/model.onnx"
+kind = "huggingface"
+repo = "demo/ja-asr"
+revision = "0123456789abcdef0123456789abcdef01234567"
+
+[[packages.variant.dependencies]]
+id = "demo/logmel"
+role = "frontend"
+variant = "onnx-cpu"
+version = "^1.0"
+
+[packages.variant.requirements]
+arch = ["x86_64"]
+estimated_ram_mib = 512
+os = ["linux", "windows"]
+runtime = "onnxruntime"
+runtime_version = ">=1.18.0, <2.0.0"
+
+[[packages]]
+id = "demo/logmel"
+import_dir = "logmel"
+manifest_sha256 = "47962a37ea5dc78a0f21ff8e0030a22f7fbff248db71e92cfff6768aa6ac3a65"
+version = "1.0.3"
+
+[packages.license]
+expression = "LicenseRef-Demo-Frontend"
+redistribution = "unknown"
+requires_acceptance = false
+text_sha256 = "aa4d0f1914bdd9ebe83f8c53040ff64f672aea5bda27d63081a5d1e12aebcb87"
+url = "https://example.org/logmel/LICENSE"
+
+[packages.variant]
+format = "onnx"
+id = "onnx-cpu"
+precision = "fp32"
+
+[[packages.variant.artifacts]]
+path = "frontend.onnx"
+role = "weights"
+sha256 = "eae16e690c1e6cb7f42aa107e4ec8d77f6962765c4c29b5f2a3935aecd98dd50"
+size = 27
+
+[packages.variant.artifacts.source]
+kind = "https"
+url = "https://example.org/logmel/1.0.3/frontend.onnx"
+
+[packages.variant.requirements]
+arch = ["x86_64"]
+estimated_ram_mib = 32
+os = ["linux", "windows"]
+runtime = "onnxruntime"
+runtime_version = ">=1.18.0, <2.0.0"

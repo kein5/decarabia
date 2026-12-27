@@ -6,3 +6,4 @@
 /THIRD-PARTY-NOTICES.txt text eol=lf
 /COPYING.MinGW-w64-runtime.txt text eol=lf
 /LINUX-RUNTIME-NOTICES.txt text eol=lf
+/tests/fixtures/v0.1.0-linux-x86_64.lock -text
