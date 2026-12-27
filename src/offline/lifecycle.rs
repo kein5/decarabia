@@ -207,6 +207,7 @@ pub fn gc(dry: bool) -> Result<String> {
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )?;
         let tx = db.transaction()?;
+        registry::check_version(&tx)?;
         return Ok(summary(&candidates(&root, &tx)?));
     }
     let mut db = registry::connect(&root)?;

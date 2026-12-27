@@ -129,6 +129,15 @@ fn open_database(root: &Path) -> Result<Connection> {
     }
 }
 
+pub(super) fn check_version(conn: &Connection) -> Result<()> {
+    // Stores created before versioning use SQLite's default user_version.
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version != 0 {
+        return Err(format!("unsupported store database version {version}").into());
+    }
+    Ok(())
+}
+
 fn initialize(root: &Path) -> Result<Connection> {
     #[cfg(windows)]
     {
@@ -167,10 +176,12 @@ fn initialize(root: &Path) -> Result<Connection> {
         }
     }
     #[cfg(windows)]
-    let conn = open_database(root)?;
+    let mut conn = open_database(root)?;
     #[cfg(not(windows))]
-    let conn = Connection::open(store::database_path(root))?;
-    conn.execute_batch(
+    let mut conn = Connection::open(store::database_path(root))?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    check_version(&tx)?;
+    tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS unknown_approvals(generation TEXT,package TEXT,scope TEXT,lock_hash TEXT,actor TEXT,approved_at INTEGER);
  CREATE TABLE IF NOT EXISTS metadata(generation TEXT,package TEXT,kind TEXT,value TEXT,source TEXT,PRIMARY KEY(generation,package,kind,value,source));
  CREATE INDEX IF NOT EXISTS by_tag ON metadata(kind,value);
@@ -195,7 +206,8 @@ fn initialize(root: &Path) -> Result<Connection> {
          CREATE TABLE IF NOT EXISTS current(
              package TEXT PRIMARY KEY,generation TEXT NOT NULL);",
     )?;
-    conn.execute_batch("INSERT INTO owners SELECT 'legacy',package,package,generation FROM current c WHERE NOT EXISTS(SELECT 1 FROM owners o WHERE o.package=c.package AND o.generation=c.generation);")?;
+    tx.execute_batch("INSERT INTO owners SELECT 'legacy',package,package,generation FROM current c WHERE NOT EXISTS(SELECT 1 FROM owners o WHERE o.package=c.package AND o.generation=c.generation);")?;
+    tx.commit()?;
     Ok(conn)
 }
 
@@ -545,4 +557,32 @@ pub(super) fn verify_generation(
         return Err(errors.join("\n").into());
     }
     Ok(format!("verified {count} files in {generation}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_store_version_stops_before_initialization() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("deca-version-{}", std::process::id()));
+        fs::create_dir(&root)?;
+        let path = store::database_path(&root);
+        let db = Connection::open(&path)?;
+        db.execute_batch("PRAGMA user_version = 42;")?;
+        drop(db);
+        let result = connect(&root);
+        let db = Connection::open(&path)?;
+        let objects: i64 = db.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get(0))?;
+        let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        drop(db);
+        let error = result.err().map(|e| e.to_string()).unwrap_or_default();
+        fs::remove_dir_all(root)?;
+        assert_eq!((objects, version), (0, 42));
+        assert!(
+            error.contains("unsupported store database version 42"),
+            "{error}"
+        );
+        Ok(())
+    }
 }
