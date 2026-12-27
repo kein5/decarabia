@@ -76,7 +76,7 @@ sha256sum "$("$bin" path local/silero-vad)/onnx/model_int8.onnx"
 
 ### Windows x86-64 acceptance procedure
 
-The NTFS check passed on `3708451cca85`. Repeat it after the GitHub Releases changes. Use PowerShell from the repository root in a new session.
+The NTFS recheck passed on `ebae79f` in [#128](https://github.com/kein5/decarabia/pull/128). ReFS remains unverified. Use PowerShell from the repository root in a new session.
 
 ```powershell
 cargo build --locked --features hub

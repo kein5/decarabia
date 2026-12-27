@@ -118,4 +118,4 @@ pickle の拡張子のあとに次の拡張子が続く名前も拒否する。�
 
 ## 受け入れの境界
 
-Linux x86_64 で [Silero VAD](https://huggingface.co/onnx-community/silero-vad/tree/e71cae966052b992a7eca6b17738916ce0eca4ec) の検索、MIT 本文の確認、8候補から int8 の選択、取得、登録、種類と利用者タグと出所付きタグの絞り込み、verify を確認した。Windows 実機の同じ試験は未確認。CI の合成データ試験とは分けて記録する。ゲート承認後の実通信も未確認。問12の受け入れはまだ完了していない。
+Linux x86_64 で [Silero VAD](https://huggingface.co/onnx-community/silero-vad/tree/e71cae966052b992a7eca6b17738916ce0eca4ec) の検索、MIT 本文の確認、8候補から int8 の選択、取得、登録、種類と利用者タグと出所付きタグの絞り込み、verify を確認した。[受け入れ試験 #128](https://github.com/kein5/decarabia/pull/128) では Windows 実機の NTFS でも実モデルの取得と照合に成功した。ReFS、実アカウントのゲート承認、専用 ext4 の扱いは [0.2.0 の公開判断に向けた資料](0.2.0-review.md)にまとめた。
