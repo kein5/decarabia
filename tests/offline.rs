@@ -133,6 +133,33 @@ fn reproduce_and_check_two_independent_stores() {
     d.run("b", &["verify", "demo/ja-asr"], 0);
 }
 #[test]
+fn verify_and_doctor_report_a_damaged_stored_lock() {
+    let d = Demo::new("stored-lock");
+    let hash = d.resolve();
+    let generation = d.import("a", &hash, 0);
+    let db = rusqlite::Connection::open(store::database_path(&d.0.join("a"))).unwrap();
+    db.execute(
+        "UPDATE generations SET lock_text = lock_text || '# private marker' WHERE generation = ?",
+        [&generation],
+    )
+    .unwrap();
+
+    let verify = d.run("a", &["verify", "demo/ja-asr"], 5);
+    let doctor = d.run("a", &["doctor"], 0);
+    assert!(doctor.contains(&generation));
+    for report in [verify, doctor] {
+        assert!(report.contains("stored lock digest mismatch"), "{report}");
+        assert!(!report.contains("private marker"));
+    }
+
+    let view = PathBuf::from(d.run("a", &["path", "demo/logmel"], 0));
+    fs::remove_file(view.join("frontend.onnx")).unwrap();
+    let report = d.run("a", &["verify", "demo/ja-asr"], 5);
+    assert!(report.contains("stored lock digest mismatch"));
+    assert!(report.contains("demo/logmel/frontend.onnx"));
+}
+
+#[test]
 fn bad_last_file_never_becomes_visible() {
     let d = Demo::new("bad");
     let hash = d.resolve();
@@ -572,31 +599,4 @@ fn interrupted_online_publish_rebuilds_only_the_pending_view() {
     d.run("a", &args, 0);
     assert!(!dir.exists() && Path::new(&before).exists());
     assert_eq!(d.run("a", &["doctor"], 0), "ok");
-}
-
-#[test]
-fn verify_and_doctor_report_a_damaged_stored_lock() {
-    let d = Demo::new("stored-lock");
-    let hash = d.resolve();
-    let generation = d.import("a", &hash, 0);
-    let db = rusqlite::Connection::open(store::database_path(&d.0.join("a"))).unwrap();
-    db.execute(
-        "UPDATE generations SET lock_text = lock_text || '# private marker' WHERE generation = ?",
-        [&generation],
-    )
-    .unwrap();
-
-    let verify = d.run("a", &["verify", "demo/ja-asr"], 5);
-    let doctor = d.run("a", &["doctor"], 0);
-    assert!(doctor.contains(&generation));
-    for report in [verify, doctor] {
-        assert!(report.contains("stored lock digest mismatch"), "{report}");
-        assert!(!report.contains("private marker"));
-    }
-
-    let view = PathBuf::from(d.run("a", &["path", "demo/logmel"], 0));
-    fs::remove_file(view.join("frontend.onnx")).unwrap();
-    let report = d.run("a", &["verify", "demo/ja-asr"], 5);
-    assert!(report.contains("stored lock digest mismatch"));
-    assert!(report.contains("demo/logmel/frontend.onnx"));
 }
