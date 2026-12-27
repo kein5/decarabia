@@ -87,3 +87,28 @@ fn try_clone(src: &File, dst: &File, size: u64) -> bool {
 fn try_clone(_src: &File, _dst: &File, _size: u64) -> bool {
     false
 }
+
+#[cfg(test)]
+#[test]
+#[ignore = "run on the filesystem under test with --nocapture"]
+fn probe_block_clone() -> std::io::Result<()> {
+    let dir = std::env::temp_dir().join(format!("decarabia-clone-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let source = dir.join("source");
+    let target = dir.join("target");
+    let mut bytes = vec![0x5a; 65536];
+    bytes.extend(1..=17);
+    fs::write(&source, &bytes)?;
+    let output = File::options()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .open(&target)?;
+    let cloned = try_clone(&File::open(&source)?, &output, bytes.len() as u64);
+    drop(output);
+    eprintln!("block clone at {} succeeded: {cloned}", dir.display());
+    if cloned {
+        assert_eq!(fs::read(target)?, bytes);
+    }
+    fs::remove_dir_all(dir)
+}

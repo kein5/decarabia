@@ -615,3 +615,48 @@ fn interrupted_online_publish_rebuilds_only_the_pending_view() {
     assert!(!dir.exists() && Path::new(&before).exists());
     assert_eq!(d.run("a", &["doctor"], 0), "ok");
 }
+
+#[test]
+fn large_view_preserves_tail_and_isolates_writes() {
+    use std::io::{Seek, SeekFrom, Write};
+
+    const BLOCK: usize = 65_536;
+    let d = Demo::new("large-view");
+    let mut bytes = vec![0x5a; BLOCK];
+    bytes.extend(1..=17);
+    let digest = Sha256Digest::from_bytes(&bytes);
+    fs::write(d.0.join("import/ja-asr/asr/model.onnx"), &bytes).unwrap();
+    let catalog = d.0.join("catalog/ja-asr.toml");
+    let mut manifest: toml::Table = fs::read_to_string(&catalog).unwrap().parse().unwrap();
+    let model = &mut manifest["variants"][0]["artifacts"][0];
+    assert_eq!(model["path"].as_str(), Some("asr/model.onnx"));
+    model["size"] = (bytes.len() as i64).into();
+    model["sha256"] = digest.to_string().into();
+    fs::write(catalog, toml::to_string(&manifest).unwrap()).unwrap();
+
+    d.run(
+        "a",
+        &[
+            "resolve",
+            "project",
+            ".",
+            "lock",
+            "onnxruntime",
+            "1.18.0",
+            "onnx",
+        ],
+        0,
+    );
+    let hash = Sha256Digest::from_bytes(&fs::read(d.0.join("lock")).unwrap()).to_string();
+    d.import("a", &hash, 0);
+    let view = PathBuf::from(d.run("a", &["path", "demo/ja-asr"], 0)).join("asr/model.onnx");
+    assert_eq!(fs::read(&view).unwrap(), bytes);
+
+    let mut file = fs::File::options().write(true).open(&view).unwrap();
+    file.seek(SeekFrom::Start((BLOCK - 1) as u64)).unwrap();
+    file.write_all(&[0, 0]).unwrap();
+    drop(file);
+    assert_eq!(&fs::read(view).unwrap()[BLOCK - 1..=BLOCK], &[0, 0]);
+    let blob = store::blob_path(&d.0.join("a"), &digest);
+    assert_eq!(fs::read(blob).unwrap(), bytes);
+}
