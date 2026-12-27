@@ -83,6 +83,18 @@ pub fn resolve(
     ))
 }
 
+fn parse_lock(bytes: &str) -> Result<Table> {
+    let table = bytes.parse::<Table>()?;
+    if table
+        .get("schema_version")
+        .and_then(toml::Value::as_integer)
+        != Some(1)
+    {
+        return Err("expected lock schema_version = 1".into());
+    }
+    Ok(table)
+}
+
 fn field<'a>(table: &'a Table, key: &str) -> Result<&'a str> {
     table
         .get(key)
@@ -110,7 +122,7 @@ pub fn import_approved(
 ) -> std::result::Result<String, (u8, String)> {
     let checked = || -> Result<Plan> {
         let bytes = fs::read_to_string(lock)?;
-        let table = bytes.parse::<Table>()?;
+        let table = parse_lock(&bytes)?;
         let plan = plan::build(
             project,
             bundle,
@@ -167,3 +179,17 @@ pub use registry::{DatabaseError, list, path, verify};
 pub mod online;
 #[cfg(feature = "hub")]
 pub mod transfer;
+
+#[cfg(test)]
+#[test]
+fn import_checks_lock_version_before_reading_project() -> Result<()> {
+    let lock = std::env::temp_dir().join(format!("deca-lock-{}", std::process::id()));
+    let missing = lock.join("missing");
+    for input in ["", "schema_version = '1'", "schema_version = 2"] {
+        fs::File::create_new(&lock)?.write_all(input.as_bytes())?;
+        let result = import(&missing, &missing, &lock, &missing, None);
+        fs::remove_file(&lock)?;
+        assert_eq!(result, Err((2, "expected lock schema_version = 1".into())));
+    }
+    Ok(())
+}
