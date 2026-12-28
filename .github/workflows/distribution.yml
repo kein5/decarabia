@@ -56,7 +56,7 @@ jobs:
       - name: Require the system libcurl
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev libssl-dev pkg-config
           pkg-config --modversion libcurl
       - name: Build
         run: cargo build --release --locked --features hub
