@@ -120,8 +120,29 @@ rmdir "$volume"
 実行前に GitHub の環境 `release` で承認者の設定を確認しておく。`publish` が承認を待っている間に、配布担当者が次を確認する。
 
 1. 下書きから3件を同じ空のディレクトリにダウンロードする。そこで `sha256sum -c SHA256SUMS` を実行し、両アーカイブのハッシュが一致することを確かめる。
-2. 対象ごとに別の空ディレクトリに展開する。表の追加告知を含む文書4件が対象コミットと一致し、`tests/fixtures` が入っていないことを確かめる。実際にリンクしたランタイムの告知も確認する。Windows GNU では WinLibs の MinGW-w64 CRT の採用オブジェクトを同じ版のソースと照合する。
-3. 各対象環境で展開した実行ファイルの `--version` と[オフラインデモ](../README.md#offline-demo)を確認する。デモの入力はソースツリーから用意する。
+2. 同じディレクトリで、両アーカイブのビルド来歴を次の手順で検証する。
+3. 対象ごとに別の空ディレクトリに展開する。表の追加告知を含む文書4件が対象コミットと一致し、`tests/fixtures` が入っていないことを確かめる。実際にリンクしたランタイムの告知も確認する。Windows GNU では WinLibs の MinGW-w64 CRT の採用オブジェクトを同じ版のソースと照合する。
+4. 各対象環境で展開した実行ファイルの `--version` と[オフラインデモ](../README.md#offline-demo)を確認する。デモの入力はソースツリーから用意する。
+
+#### ビルド来歴の検証
+
+ハッシュの一致だけでは、どのコミットとワークフローを使ってビルドしたかは分からない。GitHub Actions で今回の Release 実行を開き、実行時のコミットが配布対象と一致することを確認する。Bash で `SOURCE_SHA` にそのコミットの完全な SHA、`VERSION` に先頭の `v` を除いた版番号を設定する。
+
+```bash
+(
+  : "${SOURCE_SHA:?}" "${VERSION:?}"
+  for archive in "decarabia-$VERSION-x86_64-unknown-linux-gnu.tar.gz" \
+                 "decarabia-$VERSION-x86_64-pc-windows-gnu.zip"; do
+    gh attestation verify "$archive" --repo kein5/decarabia \
+      --signer-workflow kein5/decarabia/.github/workflows/release.yml \
+      --source-digest "$SOURCE_SHA" || exit 1
+  done
+)
+```
+
+両方で検証に成功したら手順3に進む。
+
+証明が見つからない場合や検証に失敗した場合は、対象コミットと `release` ジョブの証明生成ログを確認する。`SHA256SUMS` は証明の対象に含まれない。
 
 確認が済むまで承認しない。承認すると `publish` が下書きを公開する。
 
