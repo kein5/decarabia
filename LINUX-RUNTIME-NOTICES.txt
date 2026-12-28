@@ -1,3 +1,8 @@
+The Linux executable with hub uses the system libcurl.so.4 for HTTPS.
+The distribution supplies libcurl and its runtime dependencies, including
+the TLS backend. They are not included in this archive. See the distribution's
+package notices and https://curl.se/docs/copyright.html for libcurl.
+
 This executable uses the system GNU C Library (glibc, including libm and
 the dynamic loader), covered by the GNU Lesser General Public License
 version 2.1 or later. The license text follows. Compatible replacements

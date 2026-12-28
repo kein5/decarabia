@@ -96,12 +96,12 @@ rmdir "$volume"
 
 ## 6. 配布用アーカイブを作る
 
-依存、機能フラグ、対象環境、Rust 版の変更時と配布前に、固定版の Rust でリポジトリ直下から `cargo fetch --locked`、`python3 docs/notices.py`（Python 3.11 以上）を実行する。Linux GNU と Windows GNU・MSVC（いずれも x86-64）の `cargo tree --locked --target <target> -e normal` と [第三者告知](../THIRD-PARTY-NOTICES.txt) を照合する。新しいクレートの原文、追加の権利表示、Unicode データの版、[Rust 標準ライブラリの告知](../COPYRIGHT-library.html)と例外条項を確認し、必要なら生成処理を直して再生成する。両ファイルの差分を依存や Rust 版の変更と一緒にコミットする。
+依存、機能フラグ、対象環境、Rust 版の変更時と配布前に、固定版の Rust でリポジトリ直下から `cargo fetch --locked`、`python3 docs/notices.py`（Python 3.11 以上）を実行する。Linux GNU と Windows GNU・MSVC（いずれも x86-64）の `cargo tree --locked --features hub --target <target> -e normal` と [第三者告知](../THIRD-PARTY-NOTICES.txt) を照合する。新しいクレートの原文、追加の権利表示、Unicode データの版、[Rust 標準ライブラリの告知](../COPYRIGHT-library.html)と例外条項を確認し、必要なら生成処理を直して再生成する。両ファイルの差分を依存や Rust 版の変更と一緒にコミットする。
 
 ### 下書きを作るまで
 
 1. `Cargo.toml` の版を上げ、同じ版の `docs/release-notes-<version>.md` を用意する。変更が `main` に入ったら、GitHub Actions の [Release](../.github/workflows/release.yml) で `main` を選んで手動で実行する。通常の PR 検査ではこの処理は動かない。
-2. `notices` は上記の告知を再生成し、コミットした内容と異なれば停止する。続いて Linux GNU と Windows GNU の x86-64 版を既定の機能でビルドする。Windows では固定した WinLibs の SHA-256 とリンカーの場所を確かめる。
+2. `notices` は上記の告知を再生成し、コミットした内容と異なれば停止する。続いて Linux GNU と Windows GNU の x86-64 版を`--features hub` でビルドする。[配布用の検査](../.github/workflows/distribution.yml)は Linux の libcurl.so.4 と Windows の DLL 依存を調べ、不正な revision を通信前に拒否できることを確認する。Windows では固定した WinLibs の SHA-256 とリンカーの場所を確かめる。
 3. `release` は同じ版のリリースが見つかった場合や、リリースノートがない場合に停止する。梱包前に各 OS の同梱文書を `cmp -s` でリポジトリのファイルと照合し、改行を含めて違いがあれば停止する。
 
 両方に `LICENSE`、`THIRD-PARTY-NOTICES.txt`、`COPYRIGHT-library.html` を含める。各 OS の追加告知とビルド直後の実行ファイルは次のとおり。

@@ -13,7 +13,8 @@ def run(*args):
 
 
 def dependencies():
-    metadata = json.loads(run("cargo", "metadata", "--locked", "--offline", "--format-version=1"))
+    metadata = json.loads(run("cargo", "metadata", "--locked", "--offline", "--features", "hub",
+                              "--format-version=1"))
     packages = {}
     for package in metadata["packages"]:
         if package["id"] in metadata["workspace_members"]:
@@ -25,7 +26,8 @@ def dependencies():
 
     selected = set()
     for target in TARGETS:
-        tree = run("cargo", "tree", "--locked", "--offline", "--target", target,
+        tree = run("cargo", "tree", "--locked", "--offline", "--features", "hub",
+                   "--target", target,
                    "--edges", "normal", "--prefix", "none", "--no-dedupe", "--format", "{p}")
         selected.update(tree.splitlines()[1:])  # Skip Decarabia itself.
     for key in sorted(selected):
@@ -45,20 +47,32 @@ def main():
     library = rust / "COPYRIGHT-library.html"
     sections = [
         "Third-party notices for Decarabia\n"
-        "The list covers normal dependencies across Linux and Windows x86-64.\n"
-        "We select MIT for each Cargo crate below. Unicode data has separate terms."
+        "The list covers normal dependencies with hub on Linux and Windows x86-64.\n"
+        "We select MIT for each Cargo crate below. Unicode data and bundled native\n"
+        "libraries (curl and zlib on Windows) have separate terms."
     ]
     for key, license_id, directory in dependencies():
         if license_id == "(MIT OR Apache-2.0) AND Unicode-3.0":
             files = ["LICENSE-MIT", "COPYRIGHT", "LICENSE-UNICODE"]
         elif license_id in {"MIT", "MIT OR Apache-2.0", "Apache-2.0 OR MIT",
                             "MIT/Apache-2.0", "Zlib OR Apache-2.0 OR MIT"}:
-            files = [next(name for name in ("LICENSE-MIT", "LICENSE-MIT.md", "LICENSE")
-                          if (directory / name).is_file())]
+            names = {path.name for path in directory.iterdir() if path.is_file()}
+            files = [next(name for name in ("LICENSE-MIT", "LICENSE-MIT.md", "license-mit",
+                                            "LICENSE", "LICENSE.md") if name in names)]
         else:
             raise ValueError(f"Review {key}: {license_id}")
+        if key.startswith("curl-sys "):
+            files.append("curl/COPYING")
+        elif key.startswith("libz-sys "):
+            files.append("src/zlib/LICENSE")
         for filename in files:
             sections.append(f"{key} / {filename}\n\n{read(directory / filename)}")
+        if key.startswith("curl-sys "):
+            for filename in ("curl/lib/curlx/inet_ntop.c", "curl/lib/curlx/inet_pton.c"):
+                header, marker, _ = read(directory / filename).partition('#include "curl_setup.h"')
+                if not marker or "SPDX-License-Identifier: ISC" not in header:
+                    raise ValueError(f"Review the ISC notice for {filename}")
+                sections.append(f"{key} / {filename}\n\n{header.rstrip()}")
         if key.startswith("caseless "):
             header = read(directory / "CaseFolding.txt").splitlines()[:5]
             if header[0] != "# CaseFolding-16.0.0.txt":
