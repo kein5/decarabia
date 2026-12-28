@@ -132,6 +132,47 @@ fn legacy_store_roundtrip() {
     let first = legacy(&import);
     assert!(!first.is_empty());
     let verify = ["verify", "demo/ja-asr"];
+
+    fn copy_store(src: &Path, dest: &Path) {
+        fs::create_dir(dest).unwrap();
+        for entry in fs::read_dir(src).unwrap() {
+            let entry = entry.unwrap();
+            let target = dest.join(entry.file_name());
+            let kind = entry.file_type().unwrap();
+            if kind.is_dir() {
+                copy_store(&entry.path(), &target);
+            } else {
+                assert!(kind.is_file());
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    let home = d.0.join("a");
+    let backup = d.0.join("backup");
+    fs::rename(&home, &backup).unwrap();
+    copy_store(&backup, &home);
+    let db = rusqlite::Connection::open(store::database_path(&home)).unwrap();
+    db.execute_batch("CREATE VIEW owners AS SELECT package, generation FROM current WHERE 0;")
+        .unwrap();
+    drop(db);
+    assert!(d.run("a", &["list"], 4).contains("owners"));
+    let db = rusqlite::Connection::open(store::database_path(&home)).unwrap();
+    let rolled_back: bool = db
+        .query_row(
+            "SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema WHERE name='jobs')
+             AND (SELECT count(*) FROM current WHERE generation=?
+                  AND package IN ('demo/ja-asr','demo/logmel'))=2",
+            [&first],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(rolled_back);
+    drop(db);
+    fs::rename(&home, d.0.join("failed")).unwrap();
+    copy_store(&backup, &home);
+    assert!(legacy(&verify).ends_with(&first));
+    assert!(legacy(&["verify", "demo/logmel"]).ends_with(&first));
     assert!(d.run("a", &verify, 0).ends_with(&first));
     assert_eq!(d.resolve(), hash);
     assert_eq!(fs::read(d.0.join("lock")).unwrap(), original);
