@@ -918,3 +918,32 @@ fn empty_views_directory_allows_first_use() {
     fs::create_dir_all(d.0.join("a/views")).unwrap();
     assert!(d.run("a", &["list"], 0).is_empty());
 }
+
+#[test]
+fn orphaned_store_data_blocks_database_creation() {
+    let d = Demo::new("orphaned-data");
+    for (dir, file) in [
+        ("trash", "view-deadbeef/model.onnx"),
+        ("staging", "job/partial"),
+        ("terms", "sha256/text"),
+        ("blobs", "sha256/ab/object"),
+    ] {
+        let root = d.0.join(dir);
+        let path = root.join(dir).join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"keep").unwrap();
+        let db = store::database_path(&root);
+        for empty in [false, true] {
+            if empty {
+                fs::write(&db, []).unwrap();
+            }
+            let error = d.run(dir, &["list"], 4);
+            assert!(error.contains("Restore") && error.contains(dir), "{error}");
+            assert_eq!(db.exists(), empty);
+            if empty {
+                assert_eq!(fs::metadata(&db).unwrap().len(), 0);
+            }
+            assert_eq!(fs::read(&path).unwrap(), b"keep");
+        }
+    }
+}
