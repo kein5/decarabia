@@ -43,13 +43,16 @@ version = "^1"
         Self(dir)
     }
     fn run(&self, home: &str, args: &[&str], code: i32) -> String {
-        let out = Command::new(env!("CARGO_BIN_EXE_decarabia"))
+        self.run_with(Path::new(env!("CARGO_BIN_EXE_decarabia")), home, args, code)
+    }
+    fn run_with(&self, bin: &Path, home: &str, args: &[&str], code: i32) -> String {
+        let out = Command::new(bin)
             .current_dir(&self.0)
             .env("DECARABIA_HOME", self.0.join(home))
             .args(args)
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+        assert_eq!(out.status.code(), Some(code), "{bin:?} {args:?} {out:?}");
         String::from_utf8(if code == 0 { out.stdout } else { out.stderr })
             .unwrap()
             .trim()
@@ -103,6 +106,47 @@ fn import_preserves_v0_1_0_lock_and_verifies_both_packages() {
         d.run("a", &["verify", package], 0);
     }
     assert_eq!(fs::read(lock).unwrap().as_slice(), original);
+}
+
+#[test]
+#[ignore = "requires DECARABIA_V010_BIN pointing to the v0.1.0 executable"]
+fn legacy_store_roundtrip() {
+    let old = PathBuf::from(std::env::var_os("DECARABIA_V010_BIN").unwrap());
+    assert!(old.is_absolute());
+    let d = Demo::new("legacy-store");
+    let legacy = |args: &[&str]| d.run_with(&old, "a", args, 0);
+    legacy(&[
+        "resolve",
+        "project",
+        ".",
+        "old.lock",
+        "onnxruntime",
+        "1.18.0",
+        "onnx",
+    ]);
+    let original = fs::read(d.0.join("old.lock")).unwrap();
+    let hash = Sha256Digest::from_bytes(&original).to_string();
+    let import = [
+        "import", "project", ".", "old.lock", "import", "--accept", &hash,
+    ];
+    let first = legacy(&import);
+    assert!(!first.is_empty());
+    let verify = ["verify", "demo/ja-asr"];
+    assert!(d.run("a", &verify, 0).ends_with(&first));
+    assert_eq!(d.resolve(), hash);
+    assert_eq!(fs::read(d.0.join("lock")).unwrap(), original);
+    let second = d.run("a", &import, 0);
+    assert!(!second.is_empty());
+    assert_ne!(first, second);
+    assert!(d.run("a", &verify, 0).ends_with(&second));
+    d.run("a", &["remove", "demo/ja-asr", "--project", "voice"], 0);
+    d.run("a", &["gc"], 0);
+    for package in ["demo/ja-asr", "demo/logmel"] {
+        let args = ["verify", package];
+        assert!(d.run("a", &args, 0).ends_with(&first));
+        assert!(legacy(&args).ends_with(&first));
+    }
+    assert_eq!(fs::read(d.0.join("old.lock")).unwrap(), original);
 }
 
 #[test]
