@@ -118,7 +118,7 @@ Keep the generated bundle. Repeat the approved command after interruption. To re
 
 `decarabia list` accepts repeated filters. Values on one axis are alternatives. Different axes must all match. Use `--task`, `--language`, `--tag` and `--hub-tag` to distinguish the namespaces. Personal tags survive upgrades and reinstallation. Delete one with `decarabia tag remove PACKAGE TAG`.
 
-`decarabia remove PACKAGE --project OWNER` unregisters a root. The project argument is optional if only one owner exists. Old stores use the conservative owner `legacy`. Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Close applications using old paths first. Running applications do not yet hold leases. `doctor` reports damaged registrations and interrupted work. Automatic repair is deferred.
+`decarabia remove PACKAGE --project OWNER` unregisters a root. The project argument is optional if only one owner exists. Old stores use the conservative owner `legacy`. Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Both GC modes stop if the file index for a registered generation disagrees with its stored lock. Use `doctor` to identify the damaged generation. Close applications using old paths first. Running applications do not yet hold leases. `doctor` reports damaged registrations and interrupted work. Automatic repair is deferred.
 
 ## Offline use
 

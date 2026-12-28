@@ -149,6 +149,9 @@ fn candidates(root: &Path, db: &Connection) -> Result<Vec<Item>> {
     )?;
     if db.query_row("SELECT EXISTS(SELECT 1 FROM owners o LEFT JOIN packages p USING(package,generation) WHERE p.package IS NULL) OR EXISTS(SELECT 1 FROM current c WHERE NOT EXISTS(SELECT 1 FROM owners o WHERE o.package=c.package AND o.generation=c.generation))",[],|r|r.get::<_,bool>(0))?{return Err("inconsistent references".into())}
     if db.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','downloading','verifying','materializing'))",[],|r|r.get::<_,bool>(0))?{return Err("active job: postpone gc".into())}
+    for generation in names(db, "SELECT DISTINCT generation FROM owners")? {
+        registry::verify_file_index(db, &generation)?;
+    }
     for name in names(
         db,
         "SELECT generation FROM generations EXCEPT SELECT generation FROM owners",

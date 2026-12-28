@@ -703,3 +703,29 @@ fn verify_rejects_a_substituted_file_even_if_both_copies_match_the_index() {
     let report = d.run("a", &["verify", "demo/ja-asr"], 5);
     assert!(report.contains("file index mismatch"), "{report}");
 }
+
+#[test]
+fn gc_preserves_shared_blobs_when_the_live_index_is_incomplete() {
+    let d = Demo::new("gc-incomplete");
+    let hash = d.resolve();
+    let old = d.import("a", &hash, 0);
+    let live = d.import("a", &hash, 0);
+    assert_ne!(old, live);
+    let bytes = fs::read(d.0.join("import/ja-asr/asr/model.onnx")).unwrap();
+    let blob = store::blob_path(&d.0.join("a"), &Sha256Digest::from_bytes(&bytes));
+    let db = rusqlite::Connection::open(store::database_path(&d.0.join("a"))).unwrap();
+    assert_eq!(
+        db.execute(
+            "DELETE FROM files WHERE generation=? AND path='asr/model.onnx'",
+            [&live],
+        )
+        .unwrap(),
+        1
+    );
+    for args in [&["gc", "--dry-run"][..], &["gc"][..]] {
+        let report = d.run("a", args, 2);
+        assert!(report.contains("file index mismatch"), "{report}");
+    }
+    assert_eq!(fs::read(blob).unwrap(), bytes);
+    assert!(d.0.join("a/views").join(old).is_dir());
+}
