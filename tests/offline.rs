@@ -649,6 +649,38 @@ fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
 }
 
 #[test]
+fn gc_keeps_the_pending_record_until_the_live_blob_is_verified() {
+    let d = Demo::new("pending-blob");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let root = d.0.join("a");
+    let bytes = fs::read(d.0.join("import/ja-asr/asr/model.onnx")).unwrap();
+    let digest = Sha256Digest::from_bytes(&bytes);
+    let blob = store::blob_path(&root, &digest);
+    let db = rusqlite::Connection::open(store::database_path(&root)).unwrap();
+    db.execute("INSERT INTO garbage VALUES('blob',?)", [digest.to_string()])
+        .unwrap();
+    let trash = root.join("trash").join(format!("blob-{digest}"));
+    fs::create_dir_all(root.join("trash")).unwrap();
+
+    fs::remove_file(&blob).unwrap();
+    let pending = format!("pending collection blob {digest}");
+    for _ in 0..2 {
+        let error = d.run("a", &["gc"], 2);
+        assert!(error.contains(&digest.to_string()), "{error}");
+        assert!(d.run("a", &["doctor"], 0).contains(&pending));
+        fs::write(&blob, vec![0; bytes.len()]).unwrap();
+    }
+    fs::remove_file(&blob).unwrap();
+    fs::write(&trash, &bytes).unwrap();
+    d.run("a", &["gc"], 0);
+    assert_eq!(fs::read(&blob).unwrap(), bytes);
+    assert!(!trash.exists());
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+}
+
+#[test]
 fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
     let d = Demo::new("live-trash");
     let hash = d.resolve();
