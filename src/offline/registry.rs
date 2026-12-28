@@ -1,6 +1,10 @@
 use super::*;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use std::{collections::BTreeMap, fs::File, io};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::File,
+    io,
+};
 
 pub(super) fn regular(path: &Path) -> Result<bool> {
     let meta = fs::symlink_metadata(path)?;
@@ -521,8 +525,32 @@ pub fn verify(package: &str) -> Result<String> {
 
 type FileIndex = BTreeMap<(PackageId, RelativeFile), (NonZeroU64, Sha256Digest)>;
 
-fn locked_files(lock: &str) -> Option<FileIndex> {
-    let table = parse_lock(lock).ok()?;
+fn locked_terms(table: &Table) -> Option<BTreeSet<Sha256Digest>> {
+    let mut digests = BTreeSet::new();
+    for package in table.get("packages")?.as_array()? {
+        let artifacts = package.get("variant")?.get("artifacts")?.as_array()?;
+        let licenses = std::iter::once(package.get("license")?)
+            .chain(artifacts.iter().filter_map(|file| file.get("license")));
+        for license in licenses {
+            digests.insert(license.get("text_sha256")?.as_str()?.parse().ok()?);
+        }
+    }
+    Some(digests)
+}
+
+fn check_terms(root: &Path, digest: &Sha256Digest) -> Result<()> {
+    let path = store::terms_path(root, digest);
+    let file = open(root, &path)?;
+    // Terms have no pinned length. Bound the read to the observed size
+    // and authenticate the complete nonempty text against the lock.
+    let size = NonZeroU64::new(file.metadata()?.len()).ok_or("empty license text")?;
+    if !digest.verify_artifact(file, size)? {
+        return Err(Box::new(Mismatch(path)));
+    }
+    Ok(())
+}
+
+fn locked_files(table: &Table) -> Option<FileIndex> {
     let mut files = FileIndex::new();
     for package in table.get("packages")?.as_array()? {
         let id: PackageId = package.get("id")?.as_str()?.parse().ok()?;
@@ -564,7 +592,19 @@ fn verify_rows(conn: &Connection, generation: &str, root: Option<&Path>) -> Resu
     let mut errors = vec![];
     let intact = Sha256Digest::from_bytes(lock.as_bytes()).to_string() == hash;
     let mut expected = if intact {
-        locked_files(&lock)
+        let table = parse_lock(&lock).ok();
+        if let Some(root) = root {
+            if let Some(digests) = table.as_ref().and_then(locked_terms) {
+                for digest in digests {
+                    if let Err(e) = check_terms(root, &digest) {
+                        errors.push(format!("terms {digest}: {e}"));
+                    }
+                }
+            } else {
+                errors.push("invalid terms in stored lock".to_owned());
+            }
+        }
+        table.as_ref().and_then(locked_files)
     } else {
         errors.push("stored lock digest mismatch".to_owned());
         None
