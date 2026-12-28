@@ -81,6 +81,14 @@ pub(crate) fn header<'a>(line: &'a [u8], name: &str) -> Option<&'a str> {
     let (k, v) = std::str::from_utf8(line).ok()?.split_once(':')?;
     k.eq_ignore_ascii_case(name).then(|| v.trim())
 }
+pub(crate) fn metadata_error(error: curl::Error, fallback: &'static str) -> &'static str {
+    if error.is_ssl_cacert_badfile() {
+        "Could not load CA certificates. Check that the system CA bundle is installed and readable."
+    } else {
+        fallback
+    }
+}
+
 pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {
     if host(url)? != "huggingface.co" {
         return Err("unexpected API origin".into());
@@ -120,7 +128,7 @@ pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {
             Ok(chunk.len())
         })?;
         t.perform()
-            .map_err(|_| "Hub metadata unavailable or over 16 MiB")?;
+            .map_err(|e| metadata_error(e, "Hub metadata unavailable or over 16 MiB"))?;
     }
     match e.response_code()? {
         200 => Ok((body, next)),
@@ -132,6 +140,22 @@ pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn metadata_errors_distinguish_unreadable_ca_files_without_exposing_details() {
+        let mut bad_file = curl::Error::new(77);
+        bad_file.set_extra("private path".into());
+        assert_eq!(
+            metadata_error(bad_file, "unavailable"),
+            "Could not load CA certificates. Check that the system CA bundle is installed and readable."
+        );
+        for code in [23, 60] {
+            assert_eq!(
+                metadata_error(curl::Error::new(code), "unavailable"),
+                "unavailable"
+            );
+        }
+    }
+
     #[test]
     fn only_public_https() {
         for s in [

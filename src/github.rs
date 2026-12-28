@@ -246,7 +246,7 @@ pub(crate) fn inspect_with(
             Ok(chunk.len())
         })?;
         t.perform()
-            .map_err(|_| "GitHub metadata unavailable or over 16 MiB")?;
+            .map_err(|e| http::metadata_error(e, "GitHub metadata unavailable or over 16 MiB"))?;
     }
     match e.response_code()? {
         200 => {
