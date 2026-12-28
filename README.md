@@ -76,7 +76,7 @@ sha256sum "$("$bin" path local/silero-vad)/onnx/model_int8.onnx"
 
 ### Windows x86-64 acceptance procedure
 
-The NTFS recheck passed on `ebae79f` in [#128](https://github.com/kein5/decarabia/pull/128). ReFS remains unverified. Use PowerShell from the repository root in a new session.
+The NTFS recheck passed on `ebae79f` in [#128](https://github.com/kein5/decarabia/pull/128). On ReFS, [CI verified transfer recovery](docs/0.2.0-review.md) with synthetic data on a virtual disk. The real-model check on physical Windows hardware is still pending for ReFS. Use PowerShell from the repository root in a new session.
 
 ```powershell
 cargo build --locked --features hub
