@@ -19,6 +19,20 @@ case "$binary" in
         echo "$imports"
         grep -Fq "[libcurl.so.4]" <<<"$imports"
         grep -Fq 'libcurl' LINUX-RUNTIME-NOTICES.txt
+
+        # Only non-weak ELF version requirements constrain the glibc floor.
+        required=$(LC_ALL=C readelf --wide --version-info "$binary" |
+            awk '$2 == "Name:" && $3 ~ /^GLIBC_[0-9]/ && $5 != "WEAK" {print $3}' |
+            sort -V | tail -n 1)
+        if [[ -z "$required" ]]; then
+            echo 'No required glibc version found in the Linux executable' >&2
+            exit 1
+        fi
+        echo "Highest required glibc symbol version: $required"
+        if ! printf '%s\n' "$required" GLIBC_2.34 | sort -VC; then
+            echo "The Linux executable requires $required, above the supported GLIBC_2.34" >&2
+            exit 1
+        fi
         ;;
 esac
 "$binary" --version
