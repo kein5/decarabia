@@ -660,3 +660,46 @@ fn large_view_preserves_tail_and_isolates_writes() {
     let blob = store::blob_path(&d.0.join("a"), &digest);
     assert_eq!(fs::read(blob).unwrap(), bytes);
 }
+
+#[test]
+fn verify_and_doctor_detect_missing_file_records() {
+    let d = Demo::new("missing-record");
+    let hash = d.resolve();
+    let generation = d.import("a", &hash, 0);
+    let db = rusqlite::Connection::open(store::database_path(&d.0.join("a"))).unwrap();
+    assert_eq!(
+        db.execute(
+            "DELETE FROM files WHERE generation=? AND path='asr/model.onnx'",
+            [&generation],
+        )
+        .unwrap(),
+        1
+    );
+    let doctor = d.run("a", &["doctor"], 0);
+    let verify = d.run("a", &["verify", "demo/ja-asr"], 5);
+    for report in [verify, doctor] {
+        assert!(report.contains("file index mismatch"), "{report}");
+    }
+}
+
+#[test]
+fn verify_rejects_a_substituted_file_even_if_both_copies_match_the_index() {
+    let d = Demo::new("substituted-record");
+    let hash = d.resolve();
+    let generation = d.import("a", &hash, 0);
+    let view = PathBuf::from(d.run("a", &["path", "demo/ja-asr"], 0)).join("asr");
+    let config = fs::read(view.join("config.json")).unwrap();
+    assert_ne!(fs::read(view.join("model.onnx")).unwrap(), config);
+    fs::write(view.join("model.onnx"), &config).unwrap();
+    let db = rusqlite::Connection::open(store::database_path(&d.0.join("a"))).unwrap();
+    assert_eq!(
+        db.execute(
+            "UPDATE files SET digest=? WHERE generation=? AND path='asr/model.onnx'",
+            [Sha256Digest::from_bytes(&config).to_string(), generation],
+        )
+        .unwrap(),
+        1
+    );
+    let report = d.run("a", &["verify", "demo/ja-asr"], 5);
+    assert!(report.contains("file index mismatch"), "{report}");
+}
