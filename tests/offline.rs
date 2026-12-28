@@ -608,6 +608,31 @@ fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
 }
 
 #[test]
+fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
+    let d = Demo::new("live-trash");
+    let hash = d.resolve();
+    let generation = d.import("a", &hash, 0);
+    let root = d.0.join("a");
+    let db = rusqlite::Connection::open(store::database_path(&root)).unwrap();
+    db.execute("INSERT INTO garbage VALUES('view',?)", [&generation])
+        .unwrap();
+    let view = root.join("views").join(&generation);
+    let trash = root.join("trash").join(format!("view-{generation}"));
+    fs::create_dir_all(root.join("trash")).unwrap();
+    fs::rename(&view, &trash).unwrap();
+    for _ in 0..2 {
+        let error = d.run("a", &["gc"], 2);
+        assert!(error.contains(&generation), "{error}");
+        assert!(trash.is_dir());
+        assert!(d.run("a", &["doctor"], 0).contains("pending collection"));
+    }
+    fs::rename(trash, view).unwrap();
+    d.run("a", &["gc"], 0);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+}
+
+#[test]
 fn remove_keeps_shared_blobs_and_gc_obeys_dry_run() {
     let d = Demo::new("collection");
     let digest = d.resolve();
