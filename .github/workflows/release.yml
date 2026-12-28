@@ -86,7 +86,7 @@ jobs:
           linux_dir="decarabia-$VERSION-x86_64-unknown-linux-gnu"
           mkdir -p "dist/tar-root/$linux_dir"
           cp dist/linux-package/* "dist/tar-root/$linux_dir/"
-          # upload-artifact stores every file as 0644, so the binary arrives without its execute bit.
+          chmod 644 "dist/tar-root/$linux_dir"/*
           chmod 755 "dist/tar-root/$linux_dir/decarabia"
           tar --owner=0 --group=0 --numeric-owner --sort=name --mtime="@$epoch" \
             --mode='u=rwX,go=rX' -cf - -C dist/tar-root "$linux_dir" | gzip -n > "dist/$linux_dir.tar.gz"
