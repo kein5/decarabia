@@ -652,6 +652,86 @@ fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
 }
 
 #[test]
+fn gc_allows_an_unpublished_checkpoint_but_recovers_available_trash() {
+    let d = Demo::new("pending-checkpoint");
+    d.run("a", &["list"], 0);
+    let root = d.0.join("a");
+    let db = rusqlite::Connection::open(store::database_path(&root)).unwrap();
+    let digest = Sha256Digest::from_bytes(b"test");
+    db.execute(
+        "INSERT INTO jobs(id,state,reserved) VALUES('job','interrupted',0)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO checkpoints(job,source,size,digest,n) VALUES('job','url',4,?,0)",
+        [digest.to_string()],
+    )
+    .unwrap();
+    let blob = store::blob_path(&root, &digest);
+    let trash = root.join("trash").join(format!("blob-{digest}"));
+    for available in [false, true] {
+        db.execute("INSERT INTO garbage VALUES('blob',?)", [digest.to_string()])
+            .unwrap();
+        if available {
+            fs::write(&trash, b"test").unwrap();
+        }
+        d.run("a", &["gc"], 0);
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM garbage", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            db.query_row("SELECT n FROM checkpoints", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(blob.exists(), available);
+    }
+    assert_eq!(fs::read(blob).unwrap(), b"test");
+}
+
+#[test]
+fn gc_keeps_the_pending_record_until_the_live_blob_is_verified() {
+    let d = Demo::new("pending-blob");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let root = d.0.join("a");
+    let bytes = fs::read(d.0.join("import/ja-asr/asr/model.onnx")).unwrap();
+    let digest = Sha256Digest::from_bytes(&bytes);
+    let blob = store::blob_path(&root, &digest);
+    let db = rusqlite::Connection::open(store::database_path(&root)).unwrap();
+    db.execute("INSERT INTO garbage VALUES('blob',?)", [digest.to_string()])
+        .unwrap();
+    let trash = root.join("trash").join(format!("blob-{digest}"));
+    fs::create_dir_all(root.join("trash")).unwrap();
+
+    fs::remove_file(&blob).unwrap();
+    let pending = format!("pending collection blob {digest}");
+    let expect_pending = || {
+        let error = d.run("a", &["gc"], 2);
+        assert!(error.contains(&digest.to_string()), "{error}");
+        assert!(d.run("a", &["doctor"], 0).contains(&pending));
+    };
+    expect_pending();
+    fs::write(&blob, vec![0; bytes.len()]).unwrap();
+    expect_pending();
+    fs::remove_file(&blob).unwrap();
+    fs::write(&trash, &bytes).unwrap();
+    d.run("a", &["gc"], 0);
+    assert_eq!(fs::read(&blob).unwrap(), bytes);
+    assert!(!trash.exists());
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+
+    db.execute("INSERT INTO garbage VALUES('blob',?)", [digest.to_string()])
+        .unwrap();
+    d.run("a", &["gc"], 0);
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+}
+
+#[test]
 fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
     let d = Demo::new("live-trash");
     let hash = d.resolve();
