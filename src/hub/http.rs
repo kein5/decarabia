@@ -81,12 +81,15 @@ pub(crate) fn header<'a>(line: &'a [u8], name: &str) -> Option<&'a str> {
     let (k, v) = std::str::from_utf8(line).ok()?.split_once(':')?;
     k.eq_ignore_ascii_case(name).then(|| v.trim())
 }
+
+pub(crate) fn ca_file_error(error: &curl::Error) -> Option<&'static str> {
+    error.is_ssl_cacert_badfile().then_some(
+        "Could not load CA certificates. Check that the system CA bundle is installed and readable.",
+    )
+}
+
 pub(crate) fn metadata_error(error: curl::Error, fallback: &'static str) -> &'static str {
-    if error.is_ssl_cacert_badfile() {
-        "Could not load CA certificates. Check that the system CA bundle is installed and readable."
-    } else {
-        fallback
-    }
+    ca_file_error(&error).unwrap_or(fallback)
 }
 
 pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {

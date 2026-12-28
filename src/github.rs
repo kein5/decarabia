@@ -411,6 +411,9 @@ pub(crate) fn fetch_terms_with(
             if too_large {
                 return Err("terms asset exceeds 1 MiB".into());
             }
+            if let Some(message) = performed.as_ref().err().and_then(http::ca_file_error) {
+                return Err(message.into());
+            }
             let r = response.into_inner();
             match r.status {
                 301 | 302 | 303 | 307 | 308 => {

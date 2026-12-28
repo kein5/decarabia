@@ -538,6 +538,9 @@ fn receive_with(
             if let Some(e) = failure {
                 return Err(e);
             }
+            if let Some(message) = completed.as_ref().err().and_then(http::ca_file_error) {
+                return Err(message.into());
+            }
             let r = response.into_inner();
             match r.status {
                 301 | 302 | 303 | 307 | 308 => {
@@ -636,6 +639,70 @@ mod tests {
         net::TcpListener,
         thread,
     };
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn unreadable_ca_stops_terms_and_download_before_retry() -> Result<()> {
+        if !curl::Version::get()
+            .ssl_version()
+            .is_some_and(|s| s.starts_with("OpenSSL/"))
+        {
+            return Ok(());
+        }
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let attempts = std::cell::Cell::new(0);
+        let connect = |_: &str| -> Result<curl::easy::Easy> {
+            attempts.set(attempts.get() + 1);
+            let mut easy = curl::easy::Easy::new();
+            easy.proxy("")?;
+            easy.url(&format!("https://{}/", listener.local_addr()?))?;
+            easy.cainfo("/dev/null/private-ca.pem")?;
+            easy.timeout(std::time::Duration::from_secs(2))?;
+            Ok(easy)
+        };
+        let asset = crate::github::ReleaseAsset {
+            id: 1,
+            name: "TERMS.txt".into(),
+            size: 6,
+            digest: None,
+        };
+        let terms = crate::github::fetch_terms_with("demo/repo", "v1", &asset, connect)
+            .unwrap_err()
+            .to_string();
+        let path = std::env::temp_dir().join(format!("deca-ca-{}", std::process::id()));
+        let mut out = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)?;
+        fs::remove_file(path)?;
+        out.write_all(b"abcd")?;
+        let file = Download {
+            url: "https://example.org/file",
+            size: 6.try_into()?,
+            expected: None,
+            gated: false,
+        };
+        let error = receive_with(
+            &file,
+            &mut out,
+            4,
+            Some("\"a\"".into()),
+            &mut |_, _| panic!("unexpected checkpoint"),
+            &mut |_| true,
+            connect,
+        )
+        .unwrap_err()
+        .to_string();
+        let expected = "Could not load CA certificates. Check that the system CA bundle is installed and readable.";
+        assert_eq!(
+            (terms.as_str(), error.as_str(), attempts.get()),
+            (expected, expected, 2)
+        );
+        out.rewind()?;
+        assert_eq!(std::io::read_to_string(out)?, "abcd");
+        Ok(())
+    }
+
     fn simulate(name: &str, n: u64, responses: Vec<&'static str>) -> Vec<String> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
