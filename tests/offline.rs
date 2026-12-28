@@ -446,6 +446,9 @@ fn store_link_cannot_redirect_a_blob_write() {
     std::os::unix::fs::symlink(d.0.join("outside"), d.0.join("a/blobs")).unwrap();
     d.import("a", &hash, 4);
     assert!(fs::read_dir(d.0.join("outside")).unwrap().next().is_none());
+    d.run("a", &["list"], 4);
+    assert!(!d.0.join("a/db.sqlite3").exists());
+    fs::remove_file(d.0.join("a/blobs")).unwrap();
     assert!(d.run("a", &["list"], 0).is_empty());
 }
 
@@ -913,8 +916,42 @@ fn empty_database_does_not_reset_a_populated_store() {
 }
 
 #[test]
-fn empty_views_directory_allows_first_use() {
+fn empty_store_directories_allow_first_use() {
     let d = Demo::new("fresh-views");
-    fs::create_dir_all(d.0.join("a/views")).unwrap();
+    for dir in ["views", "blobs", "terms", "staging", "trash"] {
+        fs::create_dir_all(d.0.join("a").join(dir)).unwrap();
+    }
     assert!(d.run("a", &["list"], 0).is_empty());
+}
+
+#[test]
+fn orphaned_store_data_blocks_database_creation() {
+    let d = Demo::new("orphaned-data");
+    for (dir, file) in [
+        ("trash", "view-deadbeef/model.onnx"),
+        ("staging", "job/partial"),
+        ("terms", "sha256/text"),
+        ("blobs", "sha256/ab/object"),
+    ] {
+        let root = d.0.join(dir);
+        let path = root.join(dir).join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"keep").unwrap();
+        let db = store::database_path(&root);
+        for empty in [false, true] {
+            if empty {
+                fs::write(&db, []).unwrap();
+            }
+            let error = d.run(dir, &["list"], 4);
+            assert!(
+                error.contains("Restore") && error.contains(&format!("{dir} contains data")),
+                "{error}"
+            );
+            assert_eq!(db.exists(), empty);
+            if empty {
+                assert_eq!(fs::metadata(&db).unwrap().len(), 0);
+            }
+            assert_eq!(fs::read(&path).unwrap(), b"keep");
+        }
+    }
 }
