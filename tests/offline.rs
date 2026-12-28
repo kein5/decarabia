@@ -611,6 +611,7 @@ fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
 fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
     let d = Demo::new("live-trash");
     let hash = d.resolve();
+    let stale = d.import("a", &hash, 0);
     let generation = d.import("a", &hash, 0);
     let root = d.0.join("a");
     let db = rusqlite::Connection::open(store::database_path(&root)).unwrap();
@@ -620,11 +621,15 @@ fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
     let trash = root.join("trash").join(format!("view-{generation}"));
     fs::create_dir_all(root.join("trash")).unwrap();
     fs::rename(&view, &trash).unwrap();
+    let before = d.run("a", &["doctor"], 0);
+    assert!(before.contains("pending collection"));
+    d.run("a", &["gc", "--dry-run"], 0);
     for _ in 0..2 {
         let error = d.run("a", &["gc"], 2);
         assert!(error.contains(&generation), "{error}");
         assert!(trash.is_dir());
-        assert!(d.run("a", &["doctor"], 0).contains("pending collection"));
+        assert_eq!(d.run("a", &["doctor"], 0), before);
+        assert!(root.join("views").join(&stale).is_dir());
     }
     fs::rename(trash, view).unwrap();
     d.run("a", &["gc"], 0);
