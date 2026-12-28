@@ -31,6 +31,18 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Check out the v0.1.0 sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 1cd2666048593bfce404b384d16473972b498664
+          path: target/v010
+          persist-credentials: false
+      - name: Build the old CLI separately
+        run: cargo build --locked --manifest-path target/v010/Cargo.toml --target-dir target/v010-build
+      - name: Verify a store created by v0.1.0
+        env:
+          DECARABIA_V010_BIN: ${{ github.workspace }}/target/v010-build/debug/decarabia${{ runner.os == 'Windows' && '.exe' || '' }}
+        run: cargo test --locked --test offline -- --ignored --exact legacy_store_roundtrip
       - name: Exercise the store and transfer recovery on ReFS
         if: runner.os == 'Windows'
         shell: pwsh
