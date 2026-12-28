@@ -334,6 +334,21 @@ fn file_terms_on_the_highest_matching_release_need_explicit_approval() {
     let hash = Sha256Digest::from_bytes(&fs::read(d.0.join("lock")).unwrap()).to_string();
     d.import("a", &hash, 0);
     assert!(d.run("a", &["list"], 0).contains("demo/logmel 1.1.0"));
+    fs::write(
+        store::terms_path(&d.0.join("a"), &digest),
+        b"private marker",
+    )
+    .unwrap();
+    for report in [
+        d.run("a", &["verify", "demo/logmel"], 5),
+        d.run("a", &["doctor"], 0),
+    ] {
+        assert!(
+            report.contains("terms") && report.contains(&digest.to_string()),
+            "{report}"
+        );
+        assert!(!report.contains("private marker"));
+    }
 }
 
 #[cfg(unix)]
@@ -728,4 +743,24 @@ fn gc_preserves_shared_blobs_when_the_live_index_is_incomplete() {
     }
     assert_eq!(fs::read(blob).unwrap(), bytes);
     assert!(d.0.join("a/views").join(old).is_dir());
+}
+
+#[test]
+fn verify_and_doctor_detect_lost_package_terms() {
+    let d = Demo::new("missing-terms");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let digest = Sha256Digest::from_bytes(&fs::read(d.0.join("terms/ja-asr.txt")).unwrap());
+    let path = store::terms_path(&d.0.join("a"), &digest);
+    fs::remove_file(&path).unwrap();
+    for report in [
+        d.run("a", &["verify", "demo/ja-asr"], 5),
+        d.run("a", &["doctor"], 0),
+    ] {
+        assert!(
+            report.contains("terms") && report.contains(&digest.to_string()),
+            "{report}"
+        );
+    }
+    assert!(!path.exists());
 }
