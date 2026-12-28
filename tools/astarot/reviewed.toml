@@ -1,0 +1,29 @@
+catalog_version = "2026-12-26.1"
+target = "vad"
+model_id = "silero-vad-v62"
+name = "Silero VAD v6.2 · F32"
+provider = "Silero Team / sakasegawa"
+notice = "silero"
+license = "MIT"
+license_urls = ["https://huggingface.co/sakasegawa/silero-vad-GGUF/blob/7fcb7aa2a70c312f8579fc987b3e1cdecf9321ca/README.md", "https://huggingface.co/sakasegawa/silero-vad-GGUF/blob/7fcb7aa2a70c312f8579fc987b3e1cdecf9321ca/LICENSE"]
+
+[package]
+id = "astarot/silero-vad-v62"
+tasks = ["voice-activity-detection"]
+
+[[variants]]
+id = "vad-f32"
+format = "gguf"
+precision = "fp32"
+
+[[variants.artifacts]]
+role = "weights"
+path = "silero-vad-309K-v6.2-F32.gguf"
+size = 1238624
+sha256 = "2fc312514e5fc4fa4ffd02b25c76a4853fa4130e8fb9777d01502183b01238cb"
+
+[variants.artifacts.source]
+kind = "huggingface"
+repo = "sakasegawa/silero-vad-GGUF"
+revision = "7fcb7aa2a70c312f8579fc987b3e1cdecf9321ca"
+file = "silero-vad-309K-v6.2-F32.gguf"
