@@ -239,6 +239,17 @@ pub fn gc(dry: bool) -> Result<String> {
     let current = candidates(&root, &tx)?;
     let trash = root.join("trash");
     registry::directory(&root, &trash, true)?;
+    for generation in names(
+        &tx,
+        "SELECT name FROM garbage WHERE kind='view' INTERSECT SELECT generation FROM owners",
+    )? {
+        if !valid_generation(&generation) {
+            return Err("invalid generation".into());
+        }
+        if trash.join(format!("view-{generation}")).try_exists()? {
+            return Err(format!("registered view {generation} is in trash: postpone gc").into());
+        }
+    }
     let mut stmt = tx.prepare("SELECT kind,name FROM garbage")?;
     let pending = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
