@@ -164,7 +164,7 @@ For your own bundle, put one manifest per release in `catalog/NAME.toml`. Put th
 
 Failures opening or initializing the database and insufficient space (`NO_SPACE`) return exit code 4. Check the reported path and write permissions. On Windows, choose a shorter absolute `DECARABIA_HOME` if a path exceeds the filesystem limit. Use the same store for subsequent commands. Invalid arguments return 2, missing or incorrect approval returns 3, and content verification failures return 5.
 
-`verify` compares the file index with the stored lock, then checks each registered view file and blob in the named package's generation. An old path may disappear after manual collection.
+`verify` compares the file index with the stored lock, checks the stored package and file license texts against their SHA-256 digests, and checks each registered view file and blob in the named package's generation. An old path may disappear after manual collection.
 
 ## Rust library
 
