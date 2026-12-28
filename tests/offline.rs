@@ -840,3 +840,10 @@ fn empty_database_does_not_reset_a_populated_store() {
     assert!(d.run("a", &["list"], 4).contains("db.sqlite3"));
     assert_eq!(fs::metadata(db).unwrap().len(), 0);
 }
+
+#[test]
+fn empty_views_directory_allows_first_use() {
+    let d = Demo::new("fresh-views");
+    fs::create_dir_all(d.0.join("a/views")).unwrap();
+    assert!(d.run("a", &["list"], 0).is_empty());
+}
