@@ -53,6 +53,11 @@ jobs:
       - name: Read the version
         id: version
         run: echo "version=$(cargo metadata --no-deps --format-version=1 | jq -r '.packages[0].version')" >> "$GITHUB_OUTPUT"
+      - name: Require the system libcurl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev pkg-config
+          pkg-config --modversion libcurl
       - name: Build
         run: cargo build --release --locked --features hub
       - name: Check Hub support and runtime dependencies
