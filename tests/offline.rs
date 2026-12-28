@@ -808,3 +808,42 @@ fn verify_and_doctor_detect_lost_package_terms() {
     }
     assert!(!path.exists());
 }
+
+#[test]
+fn missing_database_does_not_reset_a_populated_store() {
+    let d = Demo::new("missing-db");
+    let hash = d.resolve();
+    let generation = d.import("a", &hash, 0);
+    let db = store::database_path(&d.0.join("a"));
+    let backup = d.0.join("saved.sqlite3");
+    fs::rename(&db, &backup).unwrap();
+    for args in [&["list"][..], &["doctor"]] {
+        assert!(d.run("a", args, 4).contains("db.sqlite3"));
+        assert!(!db.exists());
+    }
+    d.import("a", &hash, 4);
+    assert!(!db.exists());
+    fs::rename(backup, db).unwrap();
+    assert!(
+        d.run("a", &["verify", "demo/ja-asr"], 0)
+            .ends_with(&generation)
+    );
+}
+
+#[test]
+fn empty_database_does_not_reset_a_populated_store() {
+    let d = Demo::new("empty-db");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let db = store::database_path(&d.0.join("a"));
+    fs::write(&db, []).unwrap();
+    assert!(d.run("a", &["list"], 4).contains("db.sqlite3"));
+    assert_eq!(fs::metadata(db).unwrap().len(), 0);
+}
+
+#[test]
+fn empty_views_directory_allows_first_use() {
+    let d = Demo::new("fresh-views");
+    fs::create_dir_all(d.0.join("a/views")).unwrap();
+    assert!(d.run("a", &["list"], 0).is_empty());
+}

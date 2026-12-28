@@ -164,6 +164,7 @@ fn initialize(root: &Path) -> Result<Connection> {
     }
     builder.recursive(true).create(root)?;
     regular(root)?;
+    let mut has_database = false;
     for name in [
         "db.sqlite3",
         "db.sqlite3-journal",
@@ -175,8 +176,22 @@ fn initialize(root: &Path) -> Result<Connection> {
             Ok(_) if !regular(&path)? => {
                 return Err(format!("invalid database file: {}", path.display()).into());
             }
+            Ok(meta) if name == "db.sqlite3" => has_database = meta.len() > 0,
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
+        }
+    }
+    if !has_database {
+        let views = root.join("views");
+        match fs::symlink_metadata(&views) {
+            Ok(_) => {
+                directory(root, &views, false)?;
+                if fs::read_dir(&views)?.next().transpose()?.is_some() {
+                    return Err("database missing or empty while views remain. Restore the matching store backup before retrying.".into());
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
         }
     }
     #[cfg(windows)]
