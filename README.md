@@ -168,6 +168,8 @@ Failures opening or initializing the database and insufficient space (`NO_SPACE`
 
 If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries. Close all store users and preserve the affected directory. Restore a consistent backup of the entire store in a separate location, set `DECARABIA_HOME` to that location, and run `doctor` and `verify` before using it.
 
+If you restore a registered view after an interrupted collection, restore the complete view directory. Before clearing its pending record, `gc` checks the stored lock, file index, and each view file’s size and SHA-256 digest. If a check fails, preserve the store and inspect `doctor` before retrying.
+
 `verify` compares the file index with the stored lock, checks the stored package and file license texts against their SHA-256 digests, and checks each registered view file and blob in the named package's generation. An old path may disappear after manual collection.
 
 ## Rust library

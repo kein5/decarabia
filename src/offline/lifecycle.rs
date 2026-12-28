@@ -195,7 +195,8 @@ fn candidates(root: &Path, db: &Connection) -> Result<Vec<Item>> {
     }
     Ok(items)
 }
-fn check_pending_views(db: &Connection, trash: &Path) -> Result<()> {
+fn check_pending_views(db: &Connection, root: &Path) -> Result<()> {
+    let trash = root.join("trash");
     for generation in names(
         db,
         "SELECT name FROM garbage WHERE kind='view' INTERSECT SELECT generation FROM owners",
@@ -204,7 +205,10 @@ fn check_pending_views(db: &Connection, trash: &Path) -> Result<()> {
             return Err("invalid generation".into());
         }
         match fs::symlink_metadata(trash.join(format!("view-{generation}"))) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                registry::verify_view(root, db, &generation)
+                    .map_err(|e| format!("registered view {generation}: {e}"))?;
+            }
             Err(e) => return Err(e.into()),
             Ok(_) => {
                 return Err(
@@ -251,7 +255,7 @@ pub fn gc(dry: bool) -> Result<String> {
     let trash = root.join("trash");
     registry::directory(&root, &trash, true)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    check_pending_views(&tx, &trash)?;
+    check_pending_views(&tx, &root)?;
     for item in candidates(&root, &tx)? {
         tx.execute(
             "INSERT OR IGNORE INTO garbage VALUES(?,?)",
@@ -261,7 +265,7 @@ pub fn gc(dry: bool) -> Result<String> {
     tx.commit()?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current = candidates(&root, &tx)?;
-    check_pending_views(&tx, &trash)?;
+    check_pending_views(&tx, &root)?;
     let mut stmt = tx.prepare("SELECT kind,name FROM garbage")?;
     let pending = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?

@@ -592,15 +592,25 @@ pub(super) fn verify_generation(
     conn: &Connection,
     generation: &str,
 ) -> Result<String> {
-    let count = verify_rows(conn, generation, Some(root))?;
+    let count = verify_rows(conn, generation, Verification::Generation(root))?;
     Ok(format!("verified {count} files in {generation}"))
 }
 
 pub(super) fn verify_file_index(conn: &Connection, generation: &str) -> Result<()> {
-    verify_rows(conn, generation, None).map(|_| ())
+    verify_rows(conn, generation, Verification::Index).map(|_| ())
 }
 
-fn verify_rows(conn: &Connection, generation: &str, root: Option<&Path>) -> Result<usize> {
+pub(super) fn verify_view(root: &Path, conn: &Connection, generation: &str) -> Result<()> {
+    verify_rows(conn, generation, Verification::View(root)).map(|_| ())
+}
+
+enum Verification<'a> {
+    Index,
+    View(&'a Path),
+    Generation(&'a Path),
+}
+
+fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> Result<usize> {
     let (lock, hash): (String, String) = conn.query_row(
         "SELECT lock_text, lock_hash FROM generations WHERE generation=?",
         [generation],
@@ -610,7 +620,7 @@ fn verify_rows(conn: &Connection, generation: &str, root: Option<&Path>) -> Resu
     let intact = Sha256Digest::from_bytes(lock.as_bytes()).to_string() == hash;
     let mut expected = if intact {
         let table = parse_lock(&lock).ok();
-        if let Some(root) = root {
+        if let Verification::Generation(root) = mode {
             if let Some(digests) = table.as_ref().and_then(locked_terms) {
                 for digest in digests {
                     if let Err(e) = check_terms(root, &digest) {
@@ -639,18 +649,16 @@ fn verify_rows(conn: &Connection, generation: &str, root: Option<&Path>) -> Resu
             digest: row.get::<_, String>(3)?.parse()?,
             import_dir: String::new(),
         };
-        if let Some(root) = root {
-            for (kind, path) in [
-                (
-                    "view",
-                    store::view_path(root, generation, &file.package, &file.path)?,
-                ),
-                ("blob", store::blob_path(root, &file.digest)),
-            ] {
-                if let Err(e) = check(root, &path, &file) {
-                    errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
-                }
+        if let Verification::View(root) | Verification::Generation(root) = mode {
+            let view = store::view_path(root, generation, &file.package, &file.path)?;
+            if let Err(e) = check(root, &view, &file) {
+                errors.push(format!("view {}/{}: {e}", file.package, file.path));
             }
+        }
+        if let Verification::Generation(root) = mode
+            && let Err(e) = check(root, &store::blob_path(root, &file.digest), &file)
+        {
+            errors.push(format!("blob {}/{}: {e}", file.package, file.path));
         }
         if let Some(index) = &mut expected
             && index.remove(&(file.package, file.path)) != Some((file.size, file.digest))

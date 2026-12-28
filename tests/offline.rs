@@ -755,7 +755,36 @@ fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
         assert_eq!(d.run("a", &["doctor"], 0), before);
         assert!(root.join("views").join(&stale).is_dir());
     }
-    fs::rename(trash, view).unwrap();
+    let saved = d.0.join("saved");
+    fs::rename(trash, &saved).unwrap();
+    for empty in [false, true] {
+        if empty {
+            fs::create_dir(&view).unwrap();
+        }
+        let error = d.run("a", &["gc"], 2);
+        assert!(error.contains(&generation), "{error}");
+        assert!(d.run("a", &["doctor"], 0).contains("pending collection"));
+        assert!(root.join("views").join(&stale).is_dir());
+    }
+    fs::remove_dir(&view).unwrap();
+    fs::rename(saved, view).unwrap();
+    let model = PathBuf::from(d.run("a", &["path", "demo/ja-asr"], 0)).join("asr/model.onnx");
+    let bytes = fs::read(&model).unwrap();
+    fs::write(&model, vec![0; bytes.len()]).unwrap();
+    let error = d.run("a", &["gc"], 2);
+    assert!(error.contains(&generation), "{error}");
+    assert!(d.run("a", &["doctor"], 0).contains("pending collection"));
+    fs::write(&model, &bytes).unwrap();
+
+    // The view can be intact while its blob still needs recovery in this GC.
+    let digest = Sha256Digest::from_bytes(&bytes);
+    db.execute("INSERT INTO garbage VALUES('blob',?)", [digest.to_string()])
+        .unwrap();
+    fs::rename(
+        store::blob_path(&root, &digest),
+        root.join("trash").join(format!("blob-{digest}")),
+    )
+    .unwrap();
     d.run("a", &["gc"], 0);
     d.run("a", &["verify", "demo/ja-asr"], 0);
     assert_eq!(d.run("a", &["doctor"], 0), "ok");
