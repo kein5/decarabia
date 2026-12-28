@@ -24,7 +24,7 @@
 </p>
 
 > [!IMPORTANT]
-> The released 0.1.0 CLI works offline. The following commands describe development builds. Online commands require the optional `hub` feature.
+> The released 0.1.0 CLI works offline. The following commands describe development builds. The next Linux and Windows distributions enable `hub`. Linux requires the system libcurl.so.4. Source builds still need `--features hub` for online commands.
 
 Copy a speech recognition model's weights to another PC and you may find that a dictionary is missing or a configuration file belongs to a different version.
 
