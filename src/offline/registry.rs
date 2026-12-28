@@ -1,6 +1,6 @@
 use super::*;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use std::{fs::File, io};
+use std::{collections::BTreeMap, fs::File, io};
 
 pub(super) fn regular(path: &Path) -> Result<bool> {
     let meta = fs::symlink_metadata(path)?;
@@ -518,6 +518,30 @@ pub fn verify(package: &str) -> Result<String> {
     let generation = current(&conn, &package.parse()?)?;
     verify_generation(&root, &conn, &generation)
 }
+
+type FileIndex = BTreeMap<(PackageId, RelativeFile), (NonZeroU64, Sha256Digest)>;
+
+fn locked_files(lock: &str) -> Option<FileIndex> {
+    let table = parse_lock(lock).ok()?;
+    let mut files = FileIndex::new();
+    for package in table.get("packages")?.as_array()? {
+        let id: PackageId = package.get("id")?.as_str()?.parse().ok()?;
+        let artifacts = package.get("variant")?.get("artifacts")?.as_array()?;
+        if artifacts.is_empty() {
+            return None;
+        }
+        for artifact in artifacts {
+            let path = artifact.get("path")?.as_str()?.parse().ok()?;
+            let size = NonZeroU64::new(artifact.get("size")?.as_integer()?.try_into().ok()?)?;
+            let digest = artifact.get("sha256")?.as_str()?.parse().ok()?;
+            if files.insert((id.clone(), path), (size, digest)).is_some() {
+                return None;
+            }
+        }
+    }
+    (!files.is_empty()).then_some(files)
+}
+
 pub(super) fn verify_generation(
     root: &Path,
     conn: &Connection,
@@ -529,9 +553,13 @@ pub(super) fn verify_generation(
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
     let mut errors = vec![];
-    if Sha256Digest::from_bytes(lock.as_bytes()).to_string() != hash {
+    let intact = Sha256Digest::from_bytes(lock.as_bytes()).to_string() == hash;
+    let mut expected = if intact {
+        locked_files(&lock)
+    } else {
         errors.push("stored lock digest mismatch".to_owned());
-    }
+        None
+    };
     let mut stmt = conn.prepare(
         "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
     )?;
@@ -556,10 +584,18 @@ pub(super) fn verify_generation(
                 errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
             }
         }
+        if let Some(index) = &mut expected
+            && index.remove(&(file.package, file.path)) != Some((file.size, file.digest))
+        {
+            expected = None;
+        }
         count += 1;
     }
     if count == 0 {
-        return Err("empty generation".into());
+        errors.push("empty generation".to_owned());
+    }
+    if intact && !expected.is_some_and(|index| index.is_empty()) {
+        errors.push("file index mismatch".to_owned());
     }
     if !errors.is_empty() {
         return Err(errors.join("\n").into());
