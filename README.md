@@ -47,7 +47,7 @@ The optional `hub` feature adds synchronous HTTPS through libcurl. On Linux, ins
 
 ### Linux x86-64
 
-On minimal Ubuntu 22.04 images, install `ca-certificates` alongside `libcurl4`. If `decarabia info` reports `Hub metadata unavailable or over 16 MiB`, check that the system CA bundle is present and readable at `/etc/ssl/certs/ca-certificates.crt`. The same message can also indicate a network failure or an oversized response.
+On minimal Ubuntu 22.04 images, install `ca-certificates` alongside `libcurl4`. If `decarabia info` reports `Could not load CA certificates`, check that the system CA bundle is present and readable at `/etc/ssl/certs/ca-certificates.crt`.
 
 Run in Bash at the repository root. Use a new private directory on a local filesystem.
 
