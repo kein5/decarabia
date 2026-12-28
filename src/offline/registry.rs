@@ -547,6 +547,15 @@ pub(super) fn verify_generation(
     conn: &Connection,
     generation: &str,
 ) -> Result<String> {
+    let count = verify_rows(conn, generation, Some(root))?;
+    Ok(format!("verified {count} files in {generation}"))
+}
+
+pub(super) fn verify_file_index(conn: &Connection, generation: &str) -> Result<()> {
+    verify_rows(conn, generation, None).map(|_| ())
+}
+
+fn verify_rows(conn: &Connection, generation: &str, root: Option<&Path>) -> Result<usize> {
     let (lock, hash): (String, String) = conn.query_row(
         "SELECT lock_text, lock_hash FROM generations WHERE generation=?",
         [generation],
@@ -573,15 +582,17 @@ pub(super) fn verify_generation(
             digest: row.get::<_, String>(3)?.parse()?,
             import_dir: String::new(),
         };
-        for (kind, path) in [
-            (
-                "view",
-                store::view_path(root, generation, &file.package, &file.path)?,
-            ),
-            ("blob", store::blob_path(root, &file.digest)),
-        ] {
-            if let Err(e) = check(root, &path, &file) {
-                errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
+        if let Some(root) = root {
+            for (kind, path) in [
+                (
+                    "view",
+                    store::view_path(root, generation, &file.package, &file.path)?,
+                ),
+                ("blob", store::blob_path(root, &file.digest)),
+            ] {
+                if let Err(e) = check(root, &path, &file) {
+                    errors.push(format!("{kind} {}/{}: {e}", file.package, file.path))
+                }
             }
         }
         if let Some(index) = &mut expected
@@ -600,7 +611,7 @@ pub(super) fn verify_generation(
     if !errors.is_empty() {
         return Err(errors.join("\n").into());
     }
-    Ok(format!("verified {count} files in {generation}"))
+    Ok(count)
 }
 
 #[cfg(test)]
