@@ -40,3 +40,16 @@ fn silero_projection_fits_the_manifest_schema() {
     let manifest = toml::to_string(&fixture).unwrap();
     ManifestPins::default().pin(manifest.as_bytes()).unwrap();
 }
+
+#[path = "../tools/astarot/quote.rs"]
+mod quote;
+
+#[test]
+fn catalog_strings_roundtrip_as_toml() {
+    let name = "O'Brien \"F32\" \\ · \n\u{1}\u{7f}";
+    let document = format!("name = {}", quote::quoted(name));
+    assert_eq!(
+        document.parse::<Table>().unwrap()["name"].as_str(),
+        Some(name)
+    );
+}

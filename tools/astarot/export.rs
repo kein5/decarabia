@@ -1,5 +1,8 @@
 use astarot_model_catalog::models;
 
+mod quote;
+use quote::quoted;
+
 fn main() -> Result<(), &'static str> {
     let version = std::env::args().nth(1).ok_or("missing catalog version")?;
     let mut matches = models().filter(|model| model.id == "silero-vad-v62");
@@ -14,16 +17,17 @@ fn main() -> Result<(), &'static str> {
         return Err("expected one F32 GGUF model from the pinned repository");
     }
 
-    println!("catalog_version = {version:?}");
-    println!("target = {:?}", model.target);
-    println!("model_id = {:?}", model.id);
-    println!("name = {:?}", model.name);
-    println!("provider = {:?}", model.provider);
-    println!("notice = {:?}", model.notice);
-    println!("license = {:?}", model.license);
-    println!("license_urls = {:?}", model.licenses);
+    println!("catalog_version = {}", quoted(&version));
+    println!("target = {}", quoted(model.target));
+    println!("model_id = {}", quoted(model.id));
+    println!("name = {}", quoted(model.name));
+    println!("provider = {}", quoted(model.provider));
+    println!("notice = {}", quoted(model.notice));
+    println!("license = {}", quoted(model.license));
+    let urls: Vec<_> = model.licenses.iter().map(|url| quoted(url)).collect();
+    println!("license_urls = [{}]", urls.join(", "));
     println!("\n[package]");
-    println!("id = \"astarot/{}\"", model.id);
+    println!("id = {}", quoted(&format!("astarot/{}", model.id)));
     println!("tasks = [\"voice-activity-detection\"]");
     println!("\n[[variants]]");
     println!("id = \"vad-f32\"");
@@ -31,13 +35,13 @@ fn main() -> Result<(), &'static str> {
     println!("precision = \"fp32\"");
     println!("\n[[variants.artifacts]]");
     println!("role = \"weights\"");
-    println!("path = {:?}", file.filename);
+    println!("path = {}", quoted(file.filename));
     println!("size = {}", file.size);
-    println!("sha256 = {:?}", file.sha256);
+    println!("sha256 = {}", quoted(file.sha256));
     println!("\n[variants.artifacts.source]");
     println!("kind = \"huggingface\"");
-    println!("repo = {:?}", model.repo);
-    println!("revision = {:?}", model.revision);
-    println!("file = {:?}", file.filename);
+    println!("repo = {}", quoted(model.repo));
+    println!("revision = {}", quoted(model.revision));
+    println!("file = {}", quoted(file.filename));
     Ok(())
 }
