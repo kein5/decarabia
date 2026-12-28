@@ -31,10 +31,13 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - name: Exercise the offline store on ReFS
+      - name: Exercise the store and transfer recovery on ReFS
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./.github/scripts/test-refs.ps1
+      - name: Exercise the store and transfer recovery on dedicated ext4
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/test-ext4.sh
       - run: cargo test --locked --features hub
       - run: cargo clippy --locked --all-targets --features hub -- -D warnings
 

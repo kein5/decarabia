@@ -34,6 +34,8 @@ try {
     if ($LASTEXITCODE) { throw "clone probe failed ($LASTEXITCODE)" }
     cargo test --locked --test offline
     if ($LASTEXITCODE) { throw "offline tests failed ($LASTEXITCODE)" }
+    cargo test --locked --features hub --lib offline::transfer:: -- --nocapture
+    if ($LASTEXITCODE) { throw "transfer recovery failed ($LASTEXITCODE)" }
     $completed = $true
 } finally {
     $env:TMP = $originalTmp

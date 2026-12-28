@@ -727,6 +727,114 @@ mod tests {
     }
 
     #[test]
+    fn resume_after_process_exit() -> Result<()> {
+        const CHILD_ROOT: &str = "DECARABIA_EXIT_TEST_ROOT";
+        const MIB: usize = 1024 * 1024;
+        let child_root = std::env::var_os(CHILD_ROOT);
+        let interrupt = child_root.is_some();
+        let root = if let Some(path) = child_root {
+            PathBuf::from(path)
+        } else {
+            let path = std::env::temp_dir().join(format!("deca-exit-{}", std::process::id()));
+            fs::create_dir(&path)?;
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--exact",
+                    "offline::transfer::tests::resume_after_process_exit",
+                ])
+                .env(CHILD_ROOT, &path)
+                .status()?;
+            assert_eq!(status.code(), Some(42));
+            path
+        };
+
+        let bytes: Vec<u8> = (0..2 * MIB).map(|i| (i % 251) as u8).collect();
+        let digest = Sha256Digest::from_bytes(&bytes);
+        let blob = store::blob_path(&root, &digest);
+        assert!(!blob.try_exists()?);
+        let file = Download {
+            url: "https://test.invalid/weights",
+            size: NonZeroU64::new(bytes.len() as u64).unwrap(),
+            expected: Some(&digest),
+            gated: false,
+        };
+        let mut job = Job::begin_at(root.clone(), &digest, &[])?;
+        job.queue(crate::capacity::RESERVE + file.size.get())?;
+        let offset = if interrupt {
+            0
+        } else {
+            let saved: i64 = job.db.query_row(
+                "SELECT n FROM checkpoints WHERE job=? AND source=?",
+                params![job.id, file.url],
+                |row| row.get(0),
+            )?;
+            let saved = usize::try_from(saved)?;
+            assert!((MIB..bytes.len()).contains(&saved));
+            saved
+        };
+
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let addr = listener.local_addr()?;
+        let total = bytes.len();
+        let body = bytes[offset..].to_vec();
+        let server = thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            drop(listener);
+            let headers: Vec<_> = BufReader::new(&conn)
+                .lines()
+                .map(|line| line.unwrap())
+                .take_while(|line| !line.is_empty())
+                .collect();
+            let status = if interrupt {
+                "200 OK".to_string()
+            } else {
+                format!(
+                    "206 Partial Content\r\nContent-Range: bytes {offset}-{}/{total}",
+                    total - 1
+                )
+            };
+            write!(
+                conn,
+                "HTTP/1.1 {status}\r\nETag: \"pin\"\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            // The child may exit before the server finishes writing.
+            let _ = conn.write_all(&body);
+            headers
+        });
+        let result = job.fetch_with(
+            &file,
+            &mut |p| {
+                if interrupt && (MIB as u64..p.total).contains(&p.received) {
+                    std::process::exit(42);
+                }
+                true
+            },
+            |_| {
+                let mut e = curl::easy::Easy::new();
+                e.proxy("")?;
+                e.url(&format!("http://{addr}/"))?;
+                e.timeout(std::time::Duration::from_secs(10))?;
+                Ok(e)
+            },
+        )?;
+        assert!(!interrupt, "transfer completed without interruption");
+        let headers = server.join().unwrap();
+        assert!(headers.contains(&format!("Range: bytes={offset}-")));
+        assert!(headers.iter().any(|line| line == "If-Range: \"pin\""));
+        assert_eq!(result, digest);
+        assert!(fs::read(blob)? == bytes);
+        eprintln!(
+            "resumed at {offset}/{total} bytes and verified CAS in {}",
+            root.display()
+        );
+        drop(job);
+        fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn github_release_range_resume_and_signed_url_expiry() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
