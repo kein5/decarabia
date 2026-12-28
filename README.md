@@ -120,7 +120,7 @@ Keep the generated bundle. Repeat the approved command after interruption. To re
 
 `decarabia remove PACKAGE --project OWNER` unregisters a root. The project argument is optional if only one owner exists. Old stores use the conservative owner `legacy`. Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Both GC modes stop if the file index for a registered generation disagrees with its stored lock. Use `doctor` to identify the damaged generation. Close applications using old paths first. Running applications do not yet hold leases. `doctor` reports damaged registrations and interrupted work. Automatic repair is deferred.
 
-If a pending collection still has a registered view in `trash`, `gc` stops and reports the generation. Preserve the store and inspect `doctor` before recovery. A dry run estimates unreachable data only.
+If a pending collection still has a registered view in `trash`, `gc` stops and reports the generation. Preserve the store and inspect `doctor` before recovery. When a pending blob is referenced again, GC verifies the stored copy or restores a verified copy from trash. If both copies are missing, GC stops and keeps the pending record. A dry run estimates unreachable data only.
 
 ## Offline use
 

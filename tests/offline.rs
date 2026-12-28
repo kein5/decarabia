@@ -665,17 +665,24 @@ fn gc_keeps_the_pending_record_until_the_live_blob_is_verified() {
 
     fs::remove_file(&blob).unwrap();
     let pending = format!("pending collection blob {digest}");
-    for _ in 0..2 {
+    let expect_pending = || {
         let error = d.run("a", &["gc"], 2);
         assert!(error.contains(&digest.to_string()), "{error}");
         assert!(d.run("a", &["doctor"], 0).contains(&pending));
-        fs::write(&blob, vec![0; bytes.len()]).unwrap();
-    }
+    };
+    expect_pending();
+    fs::write(&blob, vec![0; bytes.len()]).unwrap();
+    expect_pending();
     fs::remove_file(&blob).unwrap();
     fs::write(&trash, &bytes).unwrap();
     d.run("a", &["gc"], 0);
     assert_eq!(fs::read(&blob).unwrap(), bytes);
     assert!(!trash.exists());
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+
+    db.execute("INSERT INTO garbage VALUES('blob',?)", [digest.to_string()])
+        .unwrap();
+    d.run("a", &["gc"], 0);
     assert_eq!(d.run("a", &["doctor"], 0), "ok");
     d.run("a", &["verify", "demo/ja-asr"], 0);
 }
