@@ -649,6 +649,47 @@ fn sync_uses_reviewed_lock_even_when_all_blobs_exist() {
 }
 
 #[test]
+fn gc_allows_an_unpublished_checkpoint_but_recovers_available_trash() {
+    let d = Demo::new("pending-checkpoint");
+    d.run("a", &["list"], 0);
+    let root = d.0.join("a");
+    let db = rusqlite::Connection::open(store::database_path(&root)).unwrap();
+    let digest = Sha256Digest::from_bytes(b"test");
+    db.execute(
+        "INSERT INTO jobs(id,state,reserved) VALUES('job','interrupted',0)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO checkpoints(job,source,size,digest,n) VALUES('job','url',4,?,0)",
+        [digest.to_string()],
+    )
+    .unwrap();
+    let blob = store::blob_path(&root, &digest);
+    let trash = root.join("trash").join(format!("blob-{digest}"));
+    for available in [false, true] {
+        db.execute("INSERT INTO garbage VALUES('blob',?)", [digest.to_string()])
+            .unwrap();
+        if available {
+            fs::write(&trash, b"test").unwrap();
+        }
+        d.run("a", &["gc"], 0);
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM garbage", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            db.query_row("SELECT n FROM checkpoints", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(blob.exists(), available);
+    }
+    assert_eq!(fs::read(blob).unwrap(), b"test");
+}
+
+#[test]
 fn gc_keeps_the_pending_record_until_the_live_blob_is_verified() {
     let d = Demo::new("pending-blob");
     let hash = d.resolve();

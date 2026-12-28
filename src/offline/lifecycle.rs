@@ -294,7 +294,18 @@ pub fn gc(dry: bool) -> Result<String> {
         } else if kind == "blob" {
             let digest = name.parse::<Sha256Digest>()?;
             let original = store::blob_path(&root, &digest);
-            let size=tx.query_row("SELECT size FROM files WHERE digest=? AND generation IN (SELECT generation FROM owners) UNION SELECT size FROM checkpoints JOIN jobs ON job=id WHERE digest=?1 AND state NOT IN ('installed','cancelled') LIMIT 1",[&name],|r|r.get::<_,i64>(0)).optional()?;
+            let mut size = tx.query_row(
+                "SELECT size FROM files WHERE digest=? AND generation IN (SELECT generation FROM owners) LIMIT 1",
+                [&name], |r| r.get::<_, i64>(0),
+            ).optional()?;
+            // A checkpoint can pin a digest before the download starts.
+            // Only an installed reference requires a copy to exist already.
+            if size.is_none() && (original.try_exists()? || dest.try_exists()?) {
+                size = tx.query_row(
+                    "SELECT size FROM checkpoints JOIN jobs ON job=id WHERE digest=? AND state NOT IN ('installed','cancelled') LIMIT 1",
+                    [&name], |r| r.get::<_, i64>(0),
+                ).optional()?;
+            }
             if let Some(size) = size {
                 let size = NonZeroU64::try_from(u64::try_from(size)?)?;
                 let restore = !original.try_exists()?;
