@@ -24,7 +24,7 @@
 </p>
 
 > [!IMPORTANT]
-> The released 0.1.0 CLI works offline. The following commands describe development builds. The next Linux and Windows distributions enable `hub`. Linux requires the system libcurl.so.4. Source builds still need `--features hub` for online commands.
+> The released 0.1.0 CLI works offline. The following commands describe development builds. The next Linux and Windows distributions enable `hub`. Linux requires the system libcurl.so.4 and a CA certificate bundle for HTTPS. Source builds still need `--features hub` for online commands.
 
 Copy a speech recognition model's weights to another PC and you may find that a dictionary is missing or a configuration file belongs to a different version.
 
@@ -46,6 +46,8 @@ cargo run --locked --bin decarabia -- --version
 The optional `hub` feature adds synchronous HTTPS through libcurl. On Linux, install the development packages for libcurl, OpenSSL and pkg-config. On Windows, use the MSVC C++ build tools and Windows SDK. The example uses a public voice activity detector. No Hub token is needed. The CLI checks files and does not run inference.
 
 ### Linux x86-64
+
+On minimal Ubuntu 22.04 images, install `ca-certificates` alongside `libcurl4`. If `decarabia info` reports `Hub metadata unavailable or over 16 MiB`, check that the system CA bundle is present and readable at `/etc/ssl/certs/ca-certificates.crt`. The same message can also indicate a network failure or an oversized response.
 
 Run in Bash at the repository root. Use a new private directory on a local filesystem.
 
