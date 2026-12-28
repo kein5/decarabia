@@ -182,16 +182,18 @@ fn initialize(root: &Path) -> Result<Connection> {
         }
     }
     if !has_database {
-        let views = root.join("views");
-        match fs::symlink_metadata(&views) {
-            Ok(_) => {
-                directory(root, &views, false)?;
-                if fs::read_dir(&views)?.next().transpose()?.is_some() {
-                    return Err("database missing or empty while views remain. Restore the matching store backup before retrying.".into());
-                }
+        for name in ["views", "trash", "staging", "terms", "blobs"] {
+            let path = root.join(name);
+            match fs::symlink_metadata(&path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e.into()),
+                Ok(_) => directory(root, &path, false)?,
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
+            if fs::read_dir(&path)?.next().transpose()?.is_some() {
+                return Err(format!(
+                    "database missing or empty while {name} contains data. Restore the matching store backup before retrying."
+                ).into());
+            }
         }
     }
     #[cfg(windows)]
