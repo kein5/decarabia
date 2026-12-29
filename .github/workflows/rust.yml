@@ -31,6 +31,10 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Check the README blob hash command in both Windows shells
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/test-blob-hash.ps1 -Shell powershell.exe,pwsh
       - name: Check out the v0.1.0 sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
