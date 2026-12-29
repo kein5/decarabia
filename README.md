@@ -174,6 +174,16 @@ Failures opening or initializing the database and insufficient space (`NO_SPACE`
 
 On Linux, if `import` reports `NO_SPACE`, replace `STORE` with the store directory shown in the error. Run `df -h STORE` to check available space and `df -i STORE` to check free inodes. When `IFree` reaches zero, creating a file or directory can fail even with space left. Cleanup after a failed import may free some inodes. Free space or inodes on the same filesystem, then retry the original import. Keep the store files intact.
 
+### Check an interrupted local import
+
+`import` can register a generation before it prints the generation ID. If the process stops without printing an ID, check the same store before retrying. Each successful retry creates another generation, even with the same lock.
+
+1. Run `decarabia list` without filters. Compare the generation IDs for the selected packages with those from before the import, if available.
+2. Run `decarabia verify PACKAGE` for each selected package that appears in the list. Replace `PACKAGE` with its ID, such as `demo/ja-asr`. Compare the reported generation ID with the one in the list. The previous generation can still pass verification.
+3. Read the output of `decarabia doctor` even if it exits with code 0. If the process stopped before registration, you may see `unregistered view` and `staging` for the same ID. These entries can remain after a retry and garbage collection.
+
+### Store recovery
+
 If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries. Close all store users and preserve the affected directory. Restore a consistent backup of the entire store in a separate location, set `DECARABIA_HOME` to that location, and run `doctor` and `verify` before using it.
 
 If you restore a registered view after an interrupted collection, restore the complete view directory. Before clearing its pending record, `gc` checks the stored lock, file index, and each view file’s size and SHA-256 digest. If a check fails, preserve the store and inspect `doctor` before retrying.
