@@ -234,6 +234,42 @@ fn reproduce_and_check_two_independent_stores() {
 }
 
 #[test]
+fn reimport_rebuilds_a_damaged_view_from_intact_blobs() {
+    let d = Demo::new("view-recovery");
+    let hash = d.resolve();
+    let first = d.import("a", &hash, 0);
+    let model_path =
+        || PathBuf::from(d.run("a", &["path", "demo/ja-asr"], 0)).join("asr/model.onnx");
+    let old = model_path();
+    let bytes = fs::read(&old).unwrap();
+    let mut damaged = bytes.clone();
+    damaged[0] ^= 1;
+    fs::write(&old, &damaged).unwrap();
+    let blob = store::blob_path(&d.0.join("a"), &Sha256Digest::from_bytes(&bytes));
+    assert_eq!(fs::read(blob).unwrap(), bytes);
+    assert!(
+        d.run("a", &["verify", "demo/ja-asr"], 5)
+            .contains("model.onnx")
+    );
+
+    fs::remove_dir_all(d.0.join("import")).unwrap();
+    fs::create_dir(d.0.join("import")).unwrap();
+    d.import("empty", &hash, 4);
+    let second = d.import("a", &hash, 0);
+    assert_ne!(first, second);
+    let current = model_path();
+    assert_ne!(old, current);
+    assert_eq!(fs::read(current).unwrap(), bytes);
+    assert_eq!(fs::read(old).unwrap(), damaged);
+    for package in ["demo/ja-asr", "demo/logmel"] {
+        assert_eq!(
+            d.run("a", &["verify", package], 0),
+            format!("verified 3 files in {second}")
+        );
+    }
+}
+
+#[test]
 fn recover_from_an_intact_view_when_the_blob_is_damaged() {
     let d = Demo::new("blob-recovery");
     let hash = d.resolve();
