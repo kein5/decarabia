@@ -683,6 +683,8 @@ fn database_failure_is_a_store_error_for_every_reader() {
         &["list"][..],
         &["path", "demo/ja-asr"],
         &["verify", "demo/ja-asr"],
+        &["gc"],
+        &["gc", "--dry-run"],
     ] {
         let error = d.run("a", args, 4);
         assert!(
@@ -690,6 +692,24 @@ fn database_failure_is_a_store_error_for_every_reader() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn gc_preview_reports_an_unreadable_database_without_changing_it() {
+    let d = Demo::new("gc-database");
+    let home = d.0.join("a");
+    let preview = ["gc", "--dry-run"];
+    assert_eq!(d.run("a", &preview, 2), "no store database");
+    assert!(!home.exists());
+
+    fs::create_dir(&home).unwrap();
+    let db = store::database_path(&home);
+    let damaged = b"not a SQLite database";
+    fs::write(&db, damaged).unwrap();
+    let error = d.run("a", &preview, 4);
+    assert!(error.contains(&db.display().to_string()), "{error}");
+    assert_eq!(fs::read(db).unwrap(), damaged);
+    assert_eq!(fs::read_dir(home).unwrap().count(), 1);
 }
 
 #[cfg(windows)]
@@ -700,6 +720,10 @@ fn long_database_and_journal_paths_work() {
     let hash = d.resolve();
     let generation = d.import(&home, &hash, 0);
     assert!(d.0.join(&home).join("db.sqlite3").is_file());
+    assert_eq!(
+        d.run(&home, &["gc", "--dry-run"], 0),
+        "0 objects, views 0 bytes, blobs 0 bytes"
+    );
     assert!(
         d.run(&home, &["verify", "demo/ja-asr"], 0)
             .contains(&generation)
