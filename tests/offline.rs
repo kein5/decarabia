@@ -319,6 +319,44 @@ fn bad_last_file_never_becomes_visible() {
 }
 
 #[test]
+fn import_checks_unregistered_blobs_before_reuse() {
+    let d = Demo::new("unregistered-blob");
+    let hash = d.resolve();
+    let source = d.0.join("import/ja-asr/asr/config.json");
+    let bytes = fs::read(&source).unwrap();
+    let digest = Sha256Digest::from_bytes(&bytes);
+    let seed = |home: &str, contents: &[u8]| {
+        assert_eq!(d.run(home, &["list"], 0), "");
+        let blob = store::blob_path(&d.0.join(home), &digest);
+        fs::create_dir_all(blob.parent().unwrap()).unwrap();
+        fs::write(&blob, contents).unwrap();
+        let report = d.run(home, &["doctor"], 0);
+        assert!(
+            report.contains("unregistered blob") && report.contains(&digest.to_string()),
+            "{report}"
+        );
+        blob
+    };
+
+    let mut damaged = bytes.clone();
+    damaged[0] ^= 1;
+    let blob = seed("damaged", &damaged);
+    assert!(d.import("damaged", &hash, 5).contains(&digest.to_string()));
+    assert_eq!(d.run("damaged", &["list"], 0), "");
+    assert_eq!(fs::read(blob).unwrap(), damaged);
+
+    seed("intact", &bytes);
+    fs::remove_file(source).unwrap();
+    assert!(d.import("empty", &hash, 4).contains("config.json"));
+    let generation = d.import("intact", &hash, 0);
+    assert_eq!(
+        d.run("intact", &["verify", "demo/ja-asr"], 0),
+        format!("verified 3 files in {generation}")
+    );
+    assert_eq!(d.run("intact", &["doctor"], 0), "ok");
+}
+
+#[test]
 fn stale_inputs_and_wrong_approval_cannot_publish() {
     let d = Demo::new("stale");
     let hash = d.resolve();
