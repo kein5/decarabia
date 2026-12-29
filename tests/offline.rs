@@ -746,6 +746,53 @@ fn gc_preview_rejects_a_link_to_a_valid_database() {
     );
 }
 
+#[test]
+fn gc_preview_rejects_invalid_database_sidecars() {
+    let d = Demo::new("gc-sidecars");
+    d.run("a", &["list"], 0);
+    let home = d.0.join("a");
+    let db = store::database_path(&home);
+    let before = fs::read(&db).unwrap();
+
+    for name in ["db.sqlite3-shm", "db.sqlite3-wal", "db.sqlite3-journal"] {
+        let path = home.join(name);
+        fs::create_dir(&path).unwrap();
+        for args in [&["gc", "--dry-run"][..], &["gc"]] {
+            let error = d.run("a", args, 4);
+            assert!(error.contains(&path.display().to_string()), "{error}");
+        }
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, b"").unwrap();
+        d.run("a", &["gc", "--dry-run"], 0);
+        fs::remove_file(path).unwrap();
+    }
+    assert!(
+        fs::read(db).unwrap() == before,
+        "preview changed the database"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn gc_preview_rejects_linked_database_sidecars() {
+    let d = Demo::new("gc-sidecar-links");
+    d.run("a", &["list"], 0);
+    let missing = d.0.join("missing");
+    let outside = d.0.join("outside");
+    fs::write(&outside, b"untouched").unwrap();
+    let link = d.0.join("a/db.sqlite3-shm");
+
+    for target in [&missing, &outside] {
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        let error = d.run("a", &["gc", "--dry-run"], 4);
+        assert!(error.contains(&link.display().to_string()), "{error}");
+        assert_eq!(fs::read_link(&link).unwrap(), *target);
+        fs::remove_file(&link).unwrap();
+    }
+    assert!(!missing.try_exists().unwrap());
+    assert_eq!(fs::read(outside).unwrap(), b"untouched");
+}
+
 #[cfg(windows)]
 #[test]
 fn gc_preview_reports_a_windows_sharing_violation() {
