@@ -188,7 +188,7 @@ If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `
 
 **Check a restored store before running `gc`.** If you combine a newer database with older files, `list` can show a generation whose view is missing. Running `gc` can then remove the last remaining view.
 
-1. Close all applications using the store and preserve the affected directory. Restore the entire store from one backup in a separate location. Set `DECARABIA_HOME` to that location.
+1. Close all applications using the store and preserve the affected directory. Choose a consistent backup in which the database and files reflect the same point in time. Restore the entire store to a separate location. Set `DECARABIA_HOME` to that location.
 2. Run `decarabia doctor` and read its output even if it exits with code 0. An older database paired with newer files can leave an `unregistered view` even when the registered packages pass verification.
 3. Run `decarabia list` and compare the generation IDs with the ones you expect. Run `decarabia verify PACKAGE` for each listed package. If verification fails or you find unexpected generations or an unregistered view, keep the copies intact and resolve the discrepancy before using the store or running `gc`.
 
