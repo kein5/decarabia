@@ -1111,6 +1111,38 @@ fn verify_and_doctor_detect_lost_package_terms() {
 }
 
 #[test]
+fn reimport_restores_missing_dependency_terms_but_rejects_damaged_text() {
+    let d = Demo::new("reimport-terms");
+    let hash = d.resolve();
+    let first = d.import("a", &hash, 0);
+    let original = fs::read(d.0.join("terms/logmel.txt")).unwrap();
+    let digest = Sha256Digest::from_bytes(&original);
+    let terms = |home: &str| store::terms_path(&d.0.join(home), &digest);
+
+    copy_store(&d.0.join("a"), &d.0.join("missing"));
+    fs::remove_file(terms("missing")).unwrap();
+    let second = d.import("missing", &hash, 0);
+    assert_ne!(first, second);
+    assert_eq!(fs::read(terms("missing")).unwrap(), original);
+    for package in ["demo/ja-asr", "demo/logmel"] {
+        assert_eq!(
+            d.run("missing", &["verify", package], 0),
+            format!("verified 3 files in {second}")
+        );
+    }
+
+    copy_store(&d.0.join("a"), &d.0.join("damaged"));
+    let listing = d.run("damaged", &["list"], 0);
+    let mut damaged = original;
+    damaged[0] ^= 1;
+    fs::write(terms("damaged"), &damaged).unwrap();
+    let error = d.import("damaged", &hash, 5);
+    assert!(error.contains(&digest.to_string()), "{error}");
+    assert_eq!(d.run("damaged", &["list"], 0), listing);
+    assert_eq!(fs::read(terms("damaged")).unwrap(), damaged);
+}
+
+#[test]
 fn restore_a_store_backup_under_a_different_home() {
     let d = Demo::new("restore-home");
     let hash = d.resolve();
