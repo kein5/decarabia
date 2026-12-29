@@ -126,7 +126,7 @@ If a model installed with v0.1.0 is missing from a filtered list, run `decarabia
 
 `decarabia remove PACKAGE --project OWNER` unregisters a root. The project argument is optional if only one owner exists. Registrations carried over from v0.1.0 use the owner `legacy`.
 
-If `remove` reports `failed to write to stdout`, it may already have removed the registration. The package can still appear in `decarabia list` because another project owns it.
+If `remove` reports `failed to write to stdout`, it may already have removed the registration. The same applies when the reader closes the pipe before `remove` can write the result. In that case, `remove` exits with status 1 without printing the error. The package can still appear in `decarabia list` because another project owns it.
 
 **Avoid automatic retries.** If the same project has registered the package again, repeating the command removes the new registration. Confirm that you still want to remove the project's current registration before retrying. Keep the same `--project OWNER`. Omitting it can remove another project's registration instead. If the retry reports `no root registration`, stop.
 
