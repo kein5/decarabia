@@ -224,21 +224,11 @@ fn check_pending_views(db: &Connection, root: &Path) -> Result<()> {
 /// reachability, including objects reintroduced after a crash.
 pub fn gc(dry: bool) -> Result<String> {
     let root = store::root()?;
-    if !store::database_path(&root).try_exists()? {
-        return Err("no store database".into());
-    }
+    let mut db = registry::connect_existing(&root, dry)?;
     if dry {
-        registry::regular(&root)?;
-        registry::regular(&store::database_path(&root))?;
-        let mut db = Connection::open_with_flags(
-            store::database_path(&root),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )?;
-        let tx = db.transaction()?;
-        registry::check_version(&tx)?;
+        let tx = registry::read_transaction(&root, &mut db)?;
         return Ok(summary(&candidates(&root, &tx)?));
     }
-    let mut db = registry::connect(&root)?;
     let dir = root.join("locks");
     registry::directory(&root, &dir, true)?;
     let path = dir.join("gc");
