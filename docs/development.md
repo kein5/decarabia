@@ -49,6 +49,20 @@ cog check origin/main..HEAD
 
 仕様や操作が変わったらテストと手順を一緒に更新する。プロジェクト用の検証スキルを作成した後は、`maintain-verification-skill` で対象機能の一覧と実際の挙動を突き合わせ、古い手順や検証漏れを直す。
 
+### リポジトリの検査
+
+リポジトリ直下で [mise.toml](../mise.toml) を確認し、次を実行する。
+
+```sh
+mise trust
+mise install actionlint shellcheck gitleaks osv-scanner hk
+mise run check:repo
+```
+
+[CI](../.github/workflows/repo-checks.yml) と同じく、履歴を省略していないクローンを使う。hk の設定を検証し、actionlint がワークフローとその中のシェルを、ShellCheck がシェルスクリプトを検査する。gitleaks はステージ済みの差分と HEAD までの履歴を調べる。OSV-Scanner は Cargo.lock の依存を osv.dev に問い合わせる。[例外](../osv-scanner.toml)には理由と期限を記録し、期限までに依存を見直す。
+
+コミット時にも検査する場合は、既存のフックを確認してからクローンごとに一度 `mise run setup:hooks` を実行する。コミット時は mise のツールを PATH に通す。gitleaks はステージ済みの内容を、actionlint と ShellCheck は対象ファイルの作業ツリー上の内容を読む。
+
 ### 旧ストアを退避して復元を試す
 
 1. ストアを使う全プロセスを終了し、再起動しないようにする。旧版の実行ファイルとプロジェクトの lock を確保する。旧版で登録内容と各パッケージの検証結果を記録する。

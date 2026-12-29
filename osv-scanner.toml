@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0542"
+effectiveUntil = 2027-01-29
+reason = "All humantime versions are unmaintained. Only the trycmd dev-dependency pulls it in. Recheck upstream before replacing the README test harness."

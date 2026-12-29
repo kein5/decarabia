@@ -1,5 +1,9 @@
 # Tools agents use
 
+## Repository skills
+
+- [release](../.agents/skills/release/SKILL.md) is maintained in this repository. Use it for the Decarabia version PR, GitHub draft, publication gates, tag and published asset verification.
+
 ## Recommended
 
 ### Before updating an external skill pin
