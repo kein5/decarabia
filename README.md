@@ -126,7 +126,9 @@ If a model installed with v0.1.0 is missing from a filtered list, run `decarabia
 
 `decarabia remove PACKAGE --project OWNER` unregisters a root. The project argument is optional if only one owner exists. Registrations carried over from v0.1.0 use the owner `legacy`.
 
-**Keep the same `--project OWNER` when retrying `remove`.** If `remove` reports `failed to write to stdout`, it may already have removed the registration. The package can still appear in `decarabia list` because another project owns it. Omitting `--project` on retry can remove that project's registration too. If the retry reports `no root registration`, stop. The specified project has no root registration for that package.
+If `remove` reports `failed to write to stdout`, it may already have removed the registration. The package can still appear in `decarabia list` because another project owns it.
+
+**Avoid automatic retries.** If the same project has registered the package again, repeating the command removes the new registration. Confirm that you still want to remove the project's current registration before retrying. Keep the same `--project OWNER`. Omitting it can remove another project's registration instead. If the retry reports `no root registration`, stop.
 
 Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Both GC modes stop if the file index for a registered generation disagrees with its stored lock. Use `doctor` to identify the damaged generation. Close applications using old paths first. Running applications do not yet hold leases. `doctor` reports damaged registrations and interrupted work. Automatic repair is deferred.
 
