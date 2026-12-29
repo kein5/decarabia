@@ -515,6 +515,56 @@ fn changed_release_cannot_replace_an_installed_pin() {
 }
 
 #[test]
+fn gc_preserves_manifest_pins_after_the_last_registration_is_removed() {
+    let d = Demo::new("gc-pins");
+    let hash = d.resolve();
+    let first = d.import("a", &hash, 0);
+    d.run("a", &["remove", "demo/ja-asr"], 0);
+    assert_eq!(
+        d.run("a", &["gc"], 0),
+        "4 objects, views 71 bytes, blobs 71 bytes"
+    );
+    assert!(!d.0.join("a/views").join(&first).exists());
+
+    let lock = d.0.join("lock");
+    let saved = d.0.join("original.lock");
+    fs::rename(&lock, &saved).unwrap();
+    for (name, version) in [("ja-asr", "1.2.0"), ("logmel", "1.0.3")] {
+        let path = d.0.join(format!("catalog/{name}.toml"));
+        let manifest = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("{manifest}\n")).unwrap();
+        let changed = d.resolve();
+        assert_ne!(changed, hash);
+
+        let package = format!("demo/{name}");
+        let fresh = format!("fresh-{name}");
+        let imported = d.import(&fresh, &changed, 0);
+        assert_eq!(
+            d.run(&fresh, &["verify", &package], 0),
+            format!("verified 3 files in {imported}")
+        );
+        assert_eq!(
+            d.import("a", &changed, 2),
+            format!("manifest changed for {package} {version}")
+        );
+        assert!(d.run("a", &["list"], 0).is_empty());
+        assert_eq!(d.run("a", &["doctor"], 0), "ok");
+        fs::write(path, manifest).unwrap();
+        fs::remove_file(&lock).unwrap();
+    }
+
+    fs::rename(saved, lock).unwrap();
+    let restored = d.import("a", &hash, 0);
+    assert_ne!(first, restored);
+    for package in ["demo/ja-asr", "demo/logmel"] {
+        assert_eq!(
+            d.run("a", &["verify", package], 0),
+            format!("verified 3 files in {restored}")
+        );
+    }
+}
+
+#[test]
 fn file_terms_on_the_highest_matching_release_need_explicit_approval() {
     let d = Demo::new("scope");
     fs::write(d.0.join("project"),"schema_version=1\n[project]\nid='test'\n[[requirements]]\nid='demo/logmel'\nversion='^1'\nvariant='onnx-cpu'").unwrap();
