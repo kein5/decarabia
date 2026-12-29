@@ -538,7 +538,7 @@ fn receive_with(
             if let Some(e) = failure {
                 return Err(e);
             }
-            if let Some(message) = completed.as_ref().err().and_then(http::ca_file_error) {
+            if let Some(message) = completed.as_ref().err().and_then(http::certificate_error) {
                 return Err(message.into());
             }
             let r = response.into_inner();
