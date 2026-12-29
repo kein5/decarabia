@@ -105,11 +105,7 @@ pub(super) fn connect_existing(root: &Path, read_only: bool) -> Result<Connectio
         return connect(root);
     }
     let invalid = |e| database_error(root, e);
-    regular(root).map_err(invalid)?;
-    if !regular(&path).map_err(invalid)? {
-        let message = format!("invalid database file: {}", path.display());
-        return Err(database_error(root, message));
-    }
+    validate_database_paths(root).map_err(invalid)?;
     open_database(root, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(invalid)
 }
 
@@ -182,6 +178,28 @@ fn check_version(version: i64) -> Result<()> {
     Ok(())
 }
 
+fn validate_database_paths(root: &Path) -> Result<bool> {
+    regular(root)?;
+    let mut has_database = false;
+    for name in [
+        "db.sqlite3",
+        "db.sqlite3-journal",
+        "db.sqlite3-wal",
+        "db.sqlite3-shm",
+    ] {
+        let path = root.join(name);
+        match fs::symlink_metadata(&path) {
+            Ok(_) if !regular(&path)? => {
+                return Err(format!("invalid database file: {}", path.display()).into());
+            }
+            Ok(meta) if name == "db.sqlite3" => has_database = meta.len() > 0,
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    Ok(has_database)
+}
+
 fn initialize(root: &Path) -> Result<Connection> {
     #[cfg(windows)]
     {
@@ -203,24 +221,7 @@ fn initialize(root: &Path) -> Result<Connection> {
         builder.mode(0o700);
     }
     builder.recursive(true).create(root)?;
-    regular(root)?;
-    let mut has_database = false;
-    for name in [
-        "db.sqlite3",
-        "db.sqlite3-journal",
-        "db.sqlite3-wal",
-        "db.sqlite3-shm",
-    ] {
-        let path = root.join(name);
-        match fs::symlink_metadata(&path) {
-            Ok(_) if !regular(&path)? => {
-                return Err(format!("invalid database file: {}", path.display()).into());
-            }
-            Ok(meta) if name == "db.sqlite3" => has_database = meta.len() > 0,
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
-            _ => {}
-        }
-    }
+    let has_database = validate_database_paths(root)?;
     if !has_database {
         for name in ["views", "trash", "staging", "terms", "blobs"] {
             let path = root.join(name);
