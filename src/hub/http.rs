@@ -82,14 +82,17 @@ pub(crate) fn header<'a>(line: &'a [u8], name: &str) -> Option<&'a str> {
     k.eq_ignore_ascii_case(name).then(|| v.trim())
 }
 
-pub(crate) fn ca_file_error(error: &curl::Error) -> Option<&'static str> {
+pub(crate) fn certificate_error(error: &curl::Error) -> Option<&'static str> {
+    if error.is_peer_failed_verification() {
+        return Some("Could not verify the server certificate.");
+    }
     error.is_ssl_cacert_badfile().then_some(
         "Could not load CA certificates. Check that the system CA bundle is installed and readable.",
     )
 }
 
 pub(crate) fn metadata_error(error: curl::Error, fallback: &'static str) -> &'static str {
-    ca_file_error(&error).unwrap_or(fallback)
+    certificate_error(&error).unwrap_or(fallback)
 }
 
 pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {
