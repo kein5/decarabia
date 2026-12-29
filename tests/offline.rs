@@ -1142,6 +1142,46 @@ fn restore_a_store_backup_under_a_different_home() {
 }
 
 #[test]
+fn restored_store_reports_matching_damage_in_view_and_blob() {
+    let d = Demo::new("restore-damage");
+    let hash = d.resolve();
+    let generation = d.import("a", &hash, 0);
+    assert!(!generation.is_empty());
+    let restored = d.0.join("restored");
+    copy_store(&d.0.join("a"), &restored);
+    let verify = ["verify", "demo/ja-asr"];
+    assert!(d.run("restored", &verify, 0).ends_with(&generation));
+
+    let view = PathBuf::from(d.run("restored", &["path", "demo/ja-asr"], 0)).join("asr/model.onnx");
+    let mut bytes = fs::read(&view).unwrap();
+    let blob = store::blob_path(&restored, &Sha256Digest::from_bytes(&bytes));
+    assert_eq!(fs::read(&blob).unwrap(), bytes);
+    *bytes.last_mut().unwrap() ^= 1;
+    for path in [&view, &blob] {
+        let modified = fs::metadata(path).unwrap().modified().unwrap();
+        {
+            use std::io::Write;
+            let mut file = fs::File::create(path).unwrap();
+            file.write_all(&bytes).unwrap();
+            file.set_modified(modified).unwrap();
+        }
+        assert_eq!(fs::metadata(path).unwrap().modified().unwrap(), modified);
+    }
+
+    let doctor = d.run("restored", &["doctor"], 0);
+    assert!(doctor.contains(&generation), "{doctor}");
+    for report in [doctor, d.run("restored", &verify, 5)] {
+        for kind in ["view", "blob"] {
+            assert!(
+                report.contains(&format!("{kind} demo/ja-asr/asr/model.onnx")),
+                "{report}"
+            );
+        }
+    }
+    assert!(d.run("a", &verify, 0).ends_with(&generation));
+}
+
+#[test]
 fn missing_database_does_not_reset_a_populated_store() {
     let d = Demo::new("missing-db");
     let hash = d.resolve();
