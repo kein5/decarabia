@@ -108,6 +108,21 @@ fn import_preserves_v0_1_0_lock_and_verifies_both_packages() {
     assert_eq!(fs::read(lock).unwrap().as_slice(), original);
 }
 
+fn copy_store(src: &Path, dest: &Path) {
+    fs::create_dir(dest).unwrap();
+    for entry in fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        let target = dest.join(entry.file_name());
+        let kind = entry.file_type().unwrap();
+        if kind.is_dir() {
+            copy_store(&entry.path(), &target);
+        } else {
+            assert!(kind.is_file());
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
 #[test]
 #[ignore = "requires DECARABIA_V010_BIN pointing to the v0.1.0 executable"]
 fn legacy_store_roundtrip() {
@@ -132,21 +147,6 @@ fn legacy_store_roundtrip() {
     let first = legacy(&import);
     assert!(!first.is_empty());
     let verify = ["verify", "demo/ja-asr"];
-
-    fn copy_store(src: &Path, dest: &Path) {
-        fs::create_dir(dest).unwrap();
-        for entry in fs::read_dir(src).unwrap() {
-            let entry = entry.unwrap();
-            let target = dest.join(entry.file_name());
-            let kind = entry.file_type().unwrap();
-            if kind.is_dir() {
-                copy_store(&entry.path(), &target);
-            } else {
-                assert!(kind.is_file());
-                fs::copy(entry.path(), target).unwrap();
-            }
-        }
-    }
 
     let home = d.0.join("a");
     let backup = d.0.join("backup");
@@ -1072,6 +1072,37 @@ fn verify_and_doctor_detect_lost_package_terms() {
         );
     }
     assert!(!path.exists());
+}
+
+#[test]
+fn restore_a_store_backup_under_a_different_home() {
+    let d = Demo::new("restore-home");
+    let hash = d.resolve();
+    let generation = d.import("a", &hash, 0);
+    let listing = d.run("a", &["list"], 0);
+    let home = d.0.join("a");
+    let backup = d.0.join("backup");
+    copy_store(&home, &backup);
+
+    let db = store::database_path(&home);
+    fs::remove_file(&db).unwrap();
+    assert!(d.run("a", &["doctor"], 4).contains("db.sqlite3"));
+    let restored = d.0.join("restored");
+    copy_store(&backup, &restored);
+    fs::rename(&home, d.0.join("damaged")).unwrap();
+    fs::rename(&backup, d.0.join("saved")).unwrap();
+    assert_eq!(d.run("restored", &["doctor"], 0), "ok");
+    assert_eq!(d.run("restored", &["list"], 0), listing);
+    for id in ["demo/ja-asr", "demo/logmel"] {
+        let path = PathBuf::from(d.run("restored", &["path", id], 0));
+        assert_eq!(path, restored.join("views").join(&generation).join(id));
+        assert!(path.is_dir());
+        assert_eq!(
+            d.run("restored", &["verify", id], 0),
+            format!("verified 3 files in {generation}")
+        );
+    }
+    assert!(!home.exists());
 }
 
 #[test]
