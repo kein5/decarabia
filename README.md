@@ -200,6 +200,10 @@ If you restore a registered view after an interrupted collection, restore the co
 
 If `import` exits with code 5 and names a file under the store's `blobs` directory, retrying in that store can fail even with a valid source. After a failed import, `doctor` can report `unregistered blob` for either an intact or a damaged file.
 
+To check an unregistered blob, stop all writers to the store. Find the artifact by package and path in your reviewed lock. If its `sha256` matches the name reported by `doctor`, locate the file under `blobs/sha256/XX/HASH` in the store. Replace `HASH` with the full digest and `XX` with its first two characters.
+
+For a regular file, replace `BLOB` with its full path and run `sha256sum -- "BLOB"` in Bash on Linux or `Get-FileHash -LiteralPath 'BLOB' -Algorithm SHA256 | Select-Object -ExpandProperty Hash` in PowerShell. Compare the result with the artifact's `sha256`, ignoring letter case. A match confirms the file contents only. If the digest differs, leave the file in place and recover in a new store.
+
 1. Keep the original store intact. In a separate shell, set `DECARABIA_HOME` to a new, empty directory outside that store.
 2. Review the terms and run the [offline import](#offline-use) with the original project, bundle and reviewed lock. Supply the complete local source. You can use a directory from an intact view as `SOURCE` if it contains every required file at the expected relative path.
 3. In the same shell, run `decarabia list`, then `decarabia verify PACKAGE` for each selected package and `decarabia doctor`. Check the generation IDs and diagnostics before using the new paths.
