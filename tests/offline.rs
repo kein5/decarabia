@@ -232,6 +232,50 @@ fn reproduce_and_check_two_independent_stores() {
     assert!(d.run("a", &["verify", "demo/logmel"], 5).contains("blob"));
     d.run("b", &["verify", "demo/ja-asr"], 0);
 }
+
+#[test]
+fn recover_from_an_intact_view_when_the_blob_is_damaged() {
+    let d = Demo::new("blob-recovery");
+    let hash = d.resolve();
+    let original = d.import("a", &hash, 0);
+    let package = PathBuf::from(d.run("a", &["path", "demo/ja-asr"], 0));
+    let model = package.join("asr/model.onnx");
+    let bytes = fs::read(&model).unwrap();
+    let digest = Sha256Digest::from_bytes(&bytes);
+    let blob = store::blob_path(&d.0.join("a"), &digest);
+    let mut damaged = bytes.clone();
+    damaged[0] ^= 1;
+    fs::write(&blob, &damaged).unwrap();
+    assert!(d.import("a", &hash, 5).contains(&digest.to_string()));
+
+    fs::rename(d.0.join("import"), d.0.join("aside")).unwrap();
+    fs::create_dir(d.0.join("b")).unwrap();
+    let source = package.parent().unwrap().to_str().unwrap();
+    let recovered = d.run(
+        "b",
+        &["import", "project", ".", "lock", source, "--accept", &hash],
+        0,
+    );
+    assert!(!recovered.is_empty());
+    let listing = d.run("b", &["list"], 0);
+    for id in ["demo/ja-asr", "demo/logmel"] {
+        assert!(
+            listing
+                .lines()
+                .any(|line| line.split_whitespace().next() == Some(id)
+                    && line.split_whitespace().nth(3) == Some(recovered.as_str()))
+        );
+        assert_eq!(
+            d.run("b", &["verify", id], 0),
+            format!("verified 3 files in {recovered}")
+        );
+    }
+    assert_eq!(d.run("b", &["doctor"], 0), "ok");
+    assert_eq!(fs::read(&model).unwrap(), bytes);
+    assert_eq!(fs::read(blob).unwrap(), damaged);
+    assert!(d.run("a", &["doctor"], 0).contains(&original));
+}
+
 #[test]
 fn verify_and_doctor_report_a_damaged_stored_lock() {
     let d = Demo::new("stored-lock");
