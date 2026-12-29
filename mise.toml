@@ -7,3 +7,21 @@ min_version = "2026.11.14"
 rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt" }
 cocogitto = "7.0.0"
 cargo-deny = "0.22.2"
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
+gitleaks = "8.30.1"
+osv-scanner = "2.7.1"
+hk = "2.14.0"
+
+[tasks."setup:hooks"]
+description = "Install Git hooks in this clone"
+run = "hk install"
+
+[tasks."check:repo"]
+description = "Check hooks, workflows, shell scripts, commit history and Cargo dependencies"
+run = """
+hk validate
+hk run pre-commit --all
+gitleaks git --redact --no-banner --log-opts=HEAD .
+osv-scanner scan source -L Cargo.lock
+"""
