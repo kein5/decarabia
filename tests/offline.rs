@@ -957,6 +957,40 @@ fn doctor_reports_a_damaged_view_retained_by_another_project() {
 }
 
 #[test]
+fn retrying_remove_after_stdout_failure_keeps_the_other_project() {
+    let d = Demo::new("remove-stdout");
+    let first = d.import("a", &d.resolve(), 0);
+    let second = d.import("a", &d.resolve_second_project(), 0);
+    assert_ne!(first, second);
+    let verify = ["verify", "demo/ja-asr"];
+    assert_eq!(
+        d.run("a", &verify, 0),
+        format!("verified 3 files in {second}")
+    );
+
+    let remove = ["remove", "demo/ja-asr", "--project", "second"];
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_decarabia"))
+        .current_dir(&d.0)
+        .env("DECARABIA_HOME", d.0.join("a"))
+        .args(remove)
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let remaining = format!("verified 3 files in {first}");
+    assert_eq!(d.run("a", &verify, 0), remaining);
+
+    assert_eq!(d.run("a", &remove, 2), "no root registration");
+    assert_eq!(d.run("a", &verify, 0), remaining);
+    assert_eq!(d.run("a", &["verify", "demo/logmel"], 0), remaining);
+    d.run("a", &["remove", "demo/ja-asr", "--project", "voice"], 0);
+    assert!(d.run("a", &["list"], 0).is_empty());
+}
+
+#[test]
 fn remove_keeps_shared_blobs_and_gc_obeys_dry_run() {
     let d = Demo::new("collection");
     let digest = d.resolve();
