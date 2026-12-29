@@ -172,6 +172,8 @@ For your own bundle, put one manifest per release in `catalog/NAME.toml`. Put th
 
 Failures opening or initializing the database and insufficient space (`NO_SPACE`) return exit code 4. Check the reported path and write permissions. On Windows, choose a shorter absolute `DECARABIA_HOME` if a path exceeds the filesystem limit. Use the same store for subsequent commands. Invalid arguments return 2, missing or incorrect approval returns 3, and content verification failures return 5.
 
+On Linux, if `import` reports `NO_SPACE`, replace `STORE` with the store directory shown in the error. Run `df -h STORE` to check available space and `df -i STORE` to check free inodes. When `IFree` reaches zero, creating a file or directory can fail even with space left. Cleanup after a failed import may free some inodes. Free space or inodes on the same filesystem, then retry the original import. Keep the store files intact.
+
 If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries. Close all store users and preserve the affected directory. Restore a consistent backup of the entire store in a separate location, set `DECARABIA_HOME` to that location, and run `doctor` and `verify` before using it.
 
 If you restore a registered view after an interrupted collection, restore the complete view directory. Before clearing its pending record, `gc` checks the stored lock, file index, and each view file’s size and SHA-256 digest. If a check fails, preserve the store and inspect `doctor` before retrying.
