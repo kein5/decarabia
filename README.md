@@ -190,7 +190,13 @@ On Linux, if `import` reports `NO_SPACE`, replace `STORE` with the store directo
 
 ### Store recovery
 
-If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries. Close all store users and preserve the affected directory. Restore a consistent backup of the entire store in a separate location, set `DECARABIA_HOME` to that location, and run `doctor` and `verify` before using it.
+If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries.
+
+**Check a restored store before running `gc`.** If you combine a newer database with older files, `list` can show a generation whose view is missing. Running `gc` can then remove the last remaining view.
+
+1. Close all applications using the store and preserve the affected directory. Choose a consistent backup in which the database and files reflect the same point in time. Restore the entire store to a separate location. Set `DECARABIA_HOME` to that location.
+2. Run `decarabia doctor` and read its output even if it exits with code 0. An older database paired with newer files can leave an `unregistered view` even when the registered packages pass verification.
+3. Run `decarabia list` and compare the generation IDs with the ones you expect. Run `decarabia verify PACKAGE` for each listed package. If verification fails or you find unexpected generations or an unregistered view, keep the copies intact and resolve the discrepancy before using the store or running `gc`.
 
 If you restore a registered view after an interrupted collection, restore the complete view directory. Before clearing its pending record, `gc` checks the stored lock, file index, and each view file’s size and SHA-256 digest. If a check fails, preserve the store and inspect `doctor` before retrying.
 
