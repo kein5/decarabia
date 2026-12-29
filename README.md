@@ -49,6 +49,8 @@ The optional `hub` feature adds synchronous HTTPS through libcurl. On Linux, ins
 
 On minimal Ubuntu 22.04 images, install `ca-certificates` alongside `libcurl4`. If `decarabia info` reports `Could not load CA certificates`, check that the system CA bundle is present and readable at `/etc/ssl/certs/ca-certificates.crt`.
 
+On AlmaLinux 9.9, a CLI built on Ubuntu 22.04 can print `no version information available` for `libcurl.so.4` even when `decarabia info` succeeds. Check the exit status and any other messages on stderr. If you see `Could not load CA certificates`, check that you can read `/etc/pki/tls/certs/ca-bundle.crt` and its symlink target.
+
 Run in Bash at the repository root. Use a new private directory on a local filesystem.
 
 ```bash
