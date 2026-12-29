@@ -85,6 +85,13 @@ version = "^1"
         assert!(output.contains(&hash));
         hash
     }
+    fn resolve_second_project(&self) -> String {
+        fs::remove_file(self.0.join("lock")).unwrap();
+        let project = self.0.join("project");
+        let text = fs::read_to_string(&project).unwrap();
+        fs::write(project, text.replace("voice", "second")).unwrap();
+        self.resolve()
+    }
     fn import(&self, home: &str, hash: &str, code: i32) -> String {
         self.run(
             home,
@@ -909,19 +916,53 @@ fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
 }
 
 #[test]
+fn doctor_reports_a_damaged_view_retained_by_another_project() {
+    let d = Demo::new("retained-view");
+    let first = d.import("a", &d.resolve(), 0);
+    let dependency = d.run("a", &["path", "demo/logmel"], 0);
+    let view = Path::new(&dependency).join("frontend.onnx");
+    let second = d.import("a", &d.resolve_second_project(), 0);
+    assert_ne!(first, second);
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+
+    let mut bytes = fs::read(&view).unwrap();
+    bytes[0] ^= 1;
+    fs::write(&view, &bytes).unwrap();
+    for id in ["demo/ja-asr", "demo/logmel"] {
+        assert_eq!(
+            d.run("a", &["verify", id], 0),
+            format!("verified 3 files in {second}")
+        );
+    }
+    let report = d.run("a", &["doctor"], 0);
+    let damage = format!("damaged {first}");
+    let file = "view demo/logmel/frontend.onnx";
+    assert!(
+        report.contains(&damage) && report.contains(file),
+        "{report}"
+    );
+    assert!(!report.contains(&second), "{report}");
+
+    d.run("a", &["remove", "demo/ja-asr", "--project", "second"], 0);
+    assert_eq!(d.run("a", &["path", "demo/logmel"], 0), dependency);
+    for id in ["demo/ja-asr", "demo/logmel"] {
+        let error = d.run("a", &["verify", id], 5);
+        assert!(error.contains(file), "{error}");
+    }
+
+    d.run("a", &["remove", "demo/ja-asr", "--project", "voice"], 0);
+    assert_eq!(fs::read(view).unwrap(), bytes);
+    let report = d.run("a", &["doctor"], 0);
+    assert!(!report.contains(&damage), "{report}");
+}
+
+#[test]
 fn remove_keeps_shared_blobs_and_gc_obeys_dry_run() {
     let d = Demo::new("collection");
     let digest = d.resolve();
     d.import("a", &digest, 0);
     d.run("a", &["tag", "add", "demo/ja-asr", "saved"], 0);
-    fs::remove_file(d.0.join("lock")).unwrap();
-    let p = d.0.join("project");
-    fs::write(
-        &p,
-        fs::read_to_string(&p).unwrap().replace("voice", "second"),
-    )
-    .unwrap();
-    let second = d.resolve();
+    let second = d.resolve_second_project();
     d.import("a", &second, 0);
     d.run("a", &["remove", "demo/ja-asr"], 2);
     d.run("a", &["remove", "demo/ja-asr", "--project", "voice"], 0);
