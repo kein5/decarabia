@@ -190,6 +190,16 @@ If you restore a registered view after an interrupted collection, restore the co
 
 `verify` compares the file index with the stored lock, checks the stored package and file license texts against their SHA-256 digests, and checks each registered view file and blob in the named package's generation. An old path may disappear after manual collection.
 
+### Recover a local project after a blob verification failure
+
+If `import` exits with code 5 and names a file under the store's `blobs` directory, retrying in that store can fail even with a valid source. After a failed import, `doctor` can report `unregistered blob` for either an intact or a damaged file.
+
+1. Keep the original store intact. In a separate shell, set `DECARABIA_HOME` to a new, empty directory outside that store.
+2. Review the terms and run the [offline import](#offline-use) with the original project, bundle and reviewed lock. Supply the complete local source. You can use a directory from an intact view as `SOURCE` if it contains every required file at the expected relative path.
+3. In the same shell, run `decarabia list`, then `decarabia verify PACKAGE` for each selected package and `decarabia doctor`. Check the generation IDs and diagnostics before using the new paths.
+
+This import registers the selected packages in the new store. Other projects and the damaged blob remain in the original store.
+
 ## Rust library
 
 | Module | What you can do today |
