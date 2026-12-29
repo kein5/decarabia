@@ -683,6 +683,8 @@ fn database_failure_is_a_store_error_for_every_reader() {
         &["list"][..],
         &["path", "demo/ja-asr"],
         &["verify", "demo/ja-asr"],
+        &["gc"],
+        &["gc", "--dry-run"],
     ] {
         let error = d.run("a", args, 4);
         assert!(
@@ -690,6 +692,82 @@ fn database_failure_is_a_store_error_for_every_reader() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn gc_preview_reports_an_unreadable_database_without_changing_it() {
+    let d = Demo::new("gc-database");
+    let home = d.0.join("a");
+    let preview = ["gc", "--dry-run"];
+    assert_eq!(d.run("a", &preview, 2), "no store database");
+    assert!(!home.exists());
+
+    fs::create_dir(&home).unwrap();
+    let db = store::database_path(&home);
+    let damaged = b"not a SQLite database";
+    fs::write(&db, damaged).unwrap();
+    let error = d.run("a", &preview, 4);
+    assert!(error.contains(&db.display().to_string()), "{error}");
+    assert_eq!(fs::read(db).unwrap(), damaged);
+    assert_eq!(fs::read_dir(home).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn gc_reports_a_failed_database_lookup() {
+    let d = Demo::new("gc-lookup");
+    let home = d.0.join("a");
+    fs::write(&home, b"not a directory").unwrap();
+    let db = store::database_path(&home);
+    for args in [&["gc"][..], &["gc", "--dry-run"]] {
+        let error = d.run("a", args, 4);
+        assert!(error.contains(&db.display().to_string()), "{error}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn gc_preview_rejects_a_link_to_a_valid_database() {
+    let d = Demo::new("gc-link");
+    d.run("a", &["list"], 0);
+    let target = store::database_path(&d.0.join("a"));
+    let before = fs::read(&target).unwrap();
+    let home = d.0.join("b");
+    fs::create_dir(&home).unwrap();
+    let link = store::database_path(&home);
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+
+    let error = d.run("b", &["gc", "--dry-run"], 4);
+    assert!(error.contains(&link.display().to_string()), "{error}");
+    assert_eq!(fs::read_link(link).unwrap(), target);
+    assert!(
+        fs::read(target).unwrap() == before,
+        "preview changed the link target"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn gc_preview_reports_a_windows_sharing_violation() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let d = Demo::new("gc-exclusive");
+    d.run("a", &["list"], 0);
+    let db = store::database_path(&d.0.join("a"));
+    let guard = fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(&db)
+        .unwrap();
+    let cause = fs::File::open(&db).unwrap_err();
+    assert_eq!(cause.raw_os_error(), Some(32));
+    assert!(db.try_exists().unwrap());
+    assert!(fs::symlink_metadata(&db).unwrap().is_file());
+    let error = d.run("a", &["gc", "--dry-run"], 4);
+    assert!(error.contains(&db.display().to_string()), "{error}");
+    assert!(error.contains(&cause.to_string()), "{error}");
+    drop(guard);
+    d.run("a", &["gc", "--dry-run"], 0);
 }
 
 #[cfg(windows)]
@@ -700,6 +778,10 @@ fn long_database_and_journal_paths_work() {
     let hash = d.resolve();
     let generation = d.import(&home, &hash, 0);
     assert!(d.0.join(&home).join("db.sqlite3").is_file());
+    assert_eq!(
+        d.run(&home, &["gc", "--dry-run"], 0),
+        "0 objects, views 0 bytes, blobs 0 bytes"
+    );
     assert!(
         d.run(&home, &["verify", "demo/ja-asr"], 0)
             .contains(&generation)
@@ -1050,7 +1132,13 @@ fn remove_keeps_shared_blobs_and_gc_obeys_dry_run() {
     d.import("a", &second, 0);
     d.run("a", &["remove", "demo/ja-asr"], 2);
     d.run("a", &["remove", "demo/ja-asr", "--project", "voice"], 0);
+    let db = store::database_path(&d.0.join("a"));
+    let before = fs::read(&db).unwrap();
     let preview = d.run("a", &["gc", "--dry-run"], 0);
+    assert!(
+        fs::read(&db).unwrap() == before,
+        "preview changed the database"
+    );
     assert!(preview.contains("blobs 0 bytes"), "{preview}");
     assert_eq!(fs::read_dir(d.0.join("a/views")).unwrap().count(), 2);
     assert_eq!(d.run("a", &["gc"], 0), preview);

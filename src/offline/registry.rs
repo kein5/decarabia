@@ -1,5 +1,5 @@
 use super::*;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
@@ -85,17 +85,52 @@ impl Error for DatabaseError {
     }
 }
 
-pub(super) fn connect(root: &Path) -> Result<Connection> {
-    initialize(root).map_err(|cause| {
-        Box::new(DatabaseError {
-            path: store::database_path(root),
-            cause,
-        }) as Box<dyn Error>
+fn database_error(root: &Path, cause: impl Into<Box<dyn Error>>) -> Box<dyn Error> {
+    Box::new(DatabaseError {
+        path: store::database_path(root),
+        cause: cause.into(),
     })
 }
 
+pub(super) fn connect(root: &Path) -> Result<Connection> {
+    initialize(root).map_err(|e| database_error(root, e))
+}
+
+pub(super) fn connect_existing(root: &Path, read_only: bool) -> Result<Connection> {
+    let path = store::database_path(root);
+    if !path.try_exists().map_err(|e| database_error(root, e))? {
+        return Err("no store database".into());
+    }
+    if !read_only {
+        return connect(root);
+    }
+    let invalid = |e| database_error(root, e);
+    regular(root).map_err(invalid)?;
+    if !regular(&path).map_err(invalid)? {
+        let message = format!("invalid database file: {}", path.display());
+        return Err(database_error(root, message));
+    }
+    open_database(root, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(invalid)
+}
+
+pub(super) fn read_transaction<'a>(
+    root: &Path,
+    conn: &'a mut Connection,
+) -> Result<rusqlite::Transaction<'a>> {
+    let sql_error = |e| database_error(root, e);
+    let tx = conn.transaction().map_err(sql_error)?;
+    check_version(user_version(&tx).map_err(sql_error)?)?;
+    Ok(tx)
+}
+
+#[cfg(not(windows))]
+fn open_database(root: &Path, flags: OpenFlags) -> Result<Connection> {
+    let path = store::database_path(root);
+    Ok(Connection::open_with_flags(path, flags)?)
+}
+
 #[cfg(windows)]
-fn open_database(root: &Path) -> Result<Connection> {
+fn open_database(root: &Path, flags: OpenFlags) -> Result<Connection> {
     use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
 
     // canonicalize an existing directory to obtain an extended-length path
@@ -111,13 +146,15 @@ fn open_database(root: &Path) -> Result<Connection> {
     {
         return Err("database journal path too long, shorten DECARABIA_HOME".into());
     }
-    match Connection::open_with_flags_and_vfs(&db, Default::default(), "win32-longpath") {
+    match Connection::open_with_flags_and_vfs(&db, flags, "win32-longpath") {
         Ok(conn) => Ok(conn),
         Err(error) => {
             // SQLite collapses several OS errors into CANTOPEN. Ask Windows
             // for the corresponding rights without creating a probe file.
             if error.sqlite_error_code() == Some(rusqlite::ErrorCode::CannotOpen) {
-                if db.try_exists()? {
+                if flags.contains(OpenFlags::SQLITE_OPEN_READ_ONLY) {
+                    File::open(db)?;
+                } else if db.try_exists()? {
                     File::options().read(true).write(true).open(db)?;
                 } else {
                     const FILE_ADD_FILE: u32 = 2;
@@ -133,9 +170,12 @@ fn open_database(root: &Path) -> Result<Connection> {
     }
 }
 
-pub(super) fn check_version(conn: &Connection) -> Result<()> {
+fn user_version(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+}
+
+fn check_version(version: i64) -> Result<()> {
     // Stores created before versioning use SQLite's default user_version.
-    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version != 0 {
         return Err(format!("unsupported store database version {version}").into());
     }
@@ -196,12 +236,9 @@ fn initialize(root: &Path) -> Result<Connection> {
             }
         }
     }
-    #[cfg(windows)]
-    let mut conn = open_database(root)?;
-    #[cfg(not(windows))]
-    let mut conn = Connection::open(store::database_path(root))?;
+    let mut conn = open_database(root, OpenFlags::default())?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    check_version(&tx)?;
+    check_version(user_version(&tx)?)?;
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS unknown_approvals(generation TEXT,package TEXT,scope TEXT,lock_hash TEXT,actor TEXT,approved_at INTEGER);
  CREATE TABLE IF NOT EXISTS metadata(generation TEXT,package TEXT,kind TEXT,value TEXT,source TEXT,PRIMARY KEY(generation,package,kind,value,source));
