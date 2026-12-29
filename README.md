@@ -202,7 +202,12 @@ If `import` exits with code 5 and names a file under the store's `blobs` directo
 
 To check an unregistered blob, stop all writers to the store. Find the artifact by package and path in your reviewed lock. If its `sha256` matches the name reported by `doctor`, locate the file under `blobs/sha256/XX/HASH` in the store. Replace `HASH` with the full digest and `XX` with its first two characters.
 
-For a regular file, replace `BLOB` with its full path and run `sha256sum -- "BLOB"` in Bash on Linux or `Get-FileHash -LiteralPath 'BLOB' -Algorithm SHA256 | Select-Object -ExpandProperty Hash` in PowerShell. Compare the result with the artifact's `sha256`, ignoring letter case. A match confirms the file contents only. If the digest differs, leave the file in place and recover in a new store.
+For a regular file, run the command for your shell. At the prompt, enter the full path on one line without surrounding quotes.
+
+- Bash on Linux: `IFS= read -r -p 'Blob path: ' blob && sha256sum -- "$blob"`
+- PowerShell: `Get-FileHash -LiteralPath (Read-Host 'Blob path') -Algorithm SHA256 | Select-Object -ExpandProperty Hash`
+
+Compare the result with the artifact's `sha256`, ignoring letter case. A match confirms the file contents only. If the digest differs, leave the file in place and recover in a new store.
 
 1. Keep the original store intact. In a separate shell, set `DECARABIA_HOME` to a new, empty directory outside that store.
 2. Review the terms and run the [offline import](#offline-use) with the original project, bundle and reviewed lock. Supply the complete local source. You can use a directory from an intact view as `SOURCE` if it contains every required file at the expected relative path.
