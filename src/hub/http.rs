@@ -144,14 +144,20 @@ pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {
 mod tests {
     use super::*;
     #[test]
-    fn metadata_errors_distinguish_unreadable_ca_files_without_exposing_details() {
+    fn metadata_errors_distinguish_certificate_failures_without_exposing_details() {
         let mut bad_file = curl::Error::new(77);
         bad_file.set_extra("private path".into());
         assert_eq!(
             metadata_error(bad_file, "unavailable"),
             "Could not load CA certificates. Check that the system CA bundle is installed and readable."
         );
-        for code in [23, 60] {
+        let mut untrusted = curl::Error::new(60);
+        untrusted.set_extra("private hostname".into());
+        assert_eq!(
+            metadata_error(untrusted, "unavailable"),
+            "Could not verify the server certificate."
+        );
+        for code in [23, 28] {
             assert_eq!(
                 metadata_error(curl::Error::new(code), "unavailable"),
                 "unavailable"
