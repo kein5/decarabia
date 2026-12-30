@@ -33,7 +33,9 @@
 - 一覧の JSON 配列には id、private、downloads、likes、createdAt、tags などがある。pipeline_tag と library_name は欠け得る。詳細の sha や gated が一覧にあるとは限らない。`limit` と Link の `rel="next"` を使い、次の URL は同じ HTTPS API 宛てか確認する。カーソルを組み立てない。
 - [レート制限](https://huggingface.co/docs/hub/en/rate-limits)は API と resolve で枠が異なる。RateLimit の残数とリセットまでの秒数、RateLimit-Policy を読む。429 はその枠を停止し、Retry-After も尊重して再開可能時刻を示す。切断用の短い再試行を使わない。
 - `GET /api/models/{repo}?blobs=true` の sha を固定し、以後は `/api/models/{repo}/revision/{sha}?blobs=true` と `/{repo}/resolve/{sha}/{file}` を使う。要求と応答のコミットを照合する。パスは検証後、区切りごとに符号化する。欠落時に main へ戻らない。
-- [ゲート付き](https://huggingface.co/docs/hub/en/models-gated)の FLUX.1-dev は private が false、gated が auto。詳細は読めたが、固定した重みの HEAD は 401 GatedRepo だった。auto と manual は配布元の承認方式。権限不足なら承認・認証が必要と表示して止める。[非公開](https://huggingface.co/docs/hub/en/repositories-settings)と不存在は匿名の 401 や 404 だけで区別しない。認証後の挙動は未確認。
+- [ゲート付き](https://huggingface.co/docs/hub/en/models-gated)の FLUX.1-dev は private が false、gated が auto。匿名で詳細は読めたが、固定した重みの HEAD は 401 GatedRepo だった。認証付きでの取得は[承認前後の試験結果](0.2.0-review.md#ゲート付きモデルの取得)を参照。
+- auto と manual は配布元の承認方式。権限不足なら承認・認証が必要と表示して止める。
+- [非公開のリポジトリ](https://huggingface.co/docs/hub/en/repositories-settings)と存在しないリポジトリは匿名の 401 や 404 だけで区別しない。非公開のリポジトリでの認証後の挙動は未確認。
 
 種類を指定せずダウンロード数順で取った100件のうち12件、whisper 検索の先頭100件のうち9件で pipeline_tag が欠けていた。用途を絞って調べた別の17件では [Piper](https://huggingface.co/rhasspy/piper-voices) と [ControlNet](https://huggingface.co/lllyasviel/ControlNet-v1-1) が該当した。これらの標本から Hub 全体の割合は推定できない。
 
