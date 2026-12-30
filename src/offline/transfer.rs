@@ -251,15 +251,7 @@ impl Job {
                 return Err("INTEGRITY_MISMATCH: corrupt CAS".into());
             }
         }
-        if part.try_exists()? {
-            registry::regular(&part)?;
-        }
-        let mut out = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(&part)?;
+        let mut out = registry::open_or_create_regular(&part)?;
         let mut checkpoint = |count: u64, tag: Option<&str>| -> Result<()> {
             let other: i64 = self.db.query_row(
                 "SELECT coalesce(sum(reserved),0) FROM jobs WHERE id<>?",
