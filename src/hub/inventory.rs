@@ -6,6 +6,7 @@ pub struct Inventory {
     pub repo: String,
     pub revision: String,
     pub gated: bool,
+    pub private: bool,
     pub files: Vec<Candidate>,
     pub tags: Vec<String>,
     pub task: Option<String>,
@@ -25,13 +26,23 @@ pub fn inspect(reference: &str) -> Result<Inventory> {
     let suffix = revision
         .map(|s| format!("/revision/{s}"))
         .unwrap_or_default();
-    let (bytes, _) = http::metadata(&format!(
-        "https://huggingface.co/api/models/{repo}{suffix}?blobs=true"
-    ))?;
+    let url = format!("https://huggingface.co/api/models/{repo}{suffix}?blobs=true");
+    let mut reply = http::get(&url, None)?;
+    let authenticated =
+        matches!(reply, http::Reply::Denied) && std::env::var_os("HF_TOKEN").is_some();
+    if authenticated {
+        reply = http::get(&url, Some(&http::hf_authorization()?))?;
+    }
+    let http::Reply::Body(bytes, _) = reply else {
+        return Err(http::DENIED.into());
+    };
     let data: Value = jzon::parse(std::str::from_utf8(&bytes)?)?;
     let inv = parse(&data)?;
     if inv.repo != repo || revision.is_some_and(|r| r != inv.revision) {
         return Err("repository identity changed".into());
+    }
+    if inv.private != authenticated {
+        return Err("repository visibility does not match access".into());
     }
     Ok(inv)
 }
@@ -53,9 +64,12 @@ fn strings(v: &Value) -> Result<Vec<String>> {
 fn parse(v: &Value) -> Result<Inventory> {
     let repo = v["id"].as_str().ok_or("missing id")?;
     let sha = v["sha"].as_str().ok_or("missing commit")?;
-    if sha.len() != 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) || v["private"] != false {
-        return Err("unsupported or private repo".into());
+    if sha.len() != 40 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("unsupported commit".into());
     }
+    let private = v["private"]
+        .as_bool()
+        .ok_or("unknown repository visibility")?;
     let gated = match v["gated"].as_str() {
         Some("auto" | "manual") => true,
         _ if v["gated"] == false => false,
@@ -95,6 +109,7 @@ fn parse(v: &Value) -> Result<Inventory> {
         repo: repo.into(),
         revision: sha.into(),
         gated,
+        private,
         files,
         task: v["pipeline_tag"].as_str().map(String::from),
         languages: strings(&v["cardData"]["language"])?,
@@ -103,10 +118,18 @@ fn parse(v: &Value) -> Result<Inventory> {
     })
 }
 impl Inventory {
+    pub fn requires_token(&self) -> bool {
+        self.gated || self.private
+    }
+    pub(crate) fn review_policy(&self) -> String {
+        let private = if self.private { "private=true\n" } else { "" };
+        format!("gated={}\n{private}", self.gated)
+    }
     pub fn summary(&self) -> String {
         use std::fmt::Write;
+        let private = if self.private { " private=true" } else { "" };
         let mut s = format!(
-            "{}@{} gated={} task={:?} license={:?}\n",
+            "{}@{} gated={}{private} task={:?} license={:?}\n",
             self.repo, self.revision, self.gated, self.task, self.license
         );
         for f in &self.files {
@@ -135,7 +158,7 @@ impl Inventory {
         if let [f] = names.as_slice()
             && f.expected.is_none()
             && (1..=1048576).contains(&f.size)
-            && !self.gated
+            && !self.requires_token()
             && let Some(id) = self.license.as_deref().and_then(|s| match s {
                 "mit" => Some("MIT"),
                 "apache-2.0" => Some("Apache-2.0"),
@@ -180,4 +203,54 @@ fn details_reject_incomplete_lfs_and_unknown_access() {
     v["siblings"] = Value::new_array();
     v["gated"] = Value::Null;
     assert!(parse(&v).is_err());
+}
+#[test]
+fn visibility_is_explicit_and_reviewed_apart_from_gating() {
+    let repo = |private: &str, gated: &str| {
+        jzon::parse(&format!(
+            r#"{{"id":"a/b","sha":"{}","private":{private},"gated":{gated},"siblings":[{{"rfilename":"LICENSE","size":3}}],"cardData":{{"license":"mit"}}}}"#,
+            "a".repeat(40)
+        ))
+        .unwrap()
+    };
+    for private in ["null", "\"false\"", "0", "\"true\""] {
+        assert!(parse(&repo(private, "false")).is_err(), "{private}");
+    }
+    let mut missing = repo("false", "false");
+    missing.remove("private");
+    assert!(parse(&missing).is_err());
+
+    let public = parse(&repo("false", "false")).unwrap();
+    let gated = parse(&repo("false", "\"manual\"")).unwrap();
+    let private = parse(&repo("true", "false")).unwrap();
+    let both = parse(&repo("true", "\"auto\"")).unwrap();
+    assert!(both.private && both.gated && both.requires_token());
+    assert_eq!(both.review_policy(), "gated=true\nprivate=true\n");
+    assert_eq!(
+        [
+            public.review_policy(),
+            gated.review_policy(),
+            private.review_policy()
+        ],
+        [
+            "gated=false\n",
+            "gated=true\n",
+            "gated=false\nprivate=true\n"
+        ]
+    );
+    assert_eq!(
+        [
+            public.requires_token(),
+            gated.requires_token(),
+            private.requires_token()
+        ],
+        [false, true, true]
+    );
+    assert!(!public.summary().contains("private") && !gated.summary().contains("private"));
+    assert!(private.summary().contains(" gated=false private=true "));
+    let (expression, _, body) = private.terms().unwrap();
+    assert_eq!(
+        (expression.as_str(), body.as_str()),
+        (crate::draft::UNKNOWN, crate::draft::DISCLOSURE)
+    );
 }

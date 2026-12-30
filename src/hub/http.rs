@@ -95,21 +95,59 @@ pub(crate) fn metadata_error(error: curl::Error, fallback: &'static str) -> &'st
     certificate_error(&error).unwrap_or(fallback)
 }
 
+pub(super) const DENIED: &str = "Hub repository unavailable or requires approval";
+
+pub(crate) fn hf_authorization() -> Result<String> {
+    let token = std::env::var("HF_TOKEN").map_err(|_| "Hub approval and HF_TOKEN required")?;
+    if token.len() <= 3
+        || !token.starts_with("hf_")
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return Err("invalid HF_TOKEN".into());
+    }
+    Ok(format!("Authorization: Bearer {token}"))
+}
+
+pub(super) enum Reply {
+    Body(Vec<u8>, Option<String>),
+    Denied,
+}
+
 pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {
+    match get(url, None)? {
+        Reply::Body(body, next) => Ok((body, next)),
+        Reply::Denied => Err(DENIED.into()),
+    }
+}
+
+pub(super) fn get(url: &str, authorization: Option<&str>) -> Result<Reply> {
     if host(url)? != "huggingface.co" {
         return Err("unexpected API origin".into());
     }
+    if authorization.is_some() && !url.starts_with("https://huggingface.co/api/models/") {
+        return Err("credentials are limited to model metadata".into());
+    }
     let mut e = connection(url)?;
     e.timeout(Duration::from_secs(45))?;
+    e.follow_location(false)?;
+    if let Some(value) = authorization {
+        let mut headers = List::new();
+        headers.append(value)?;
+        e.http_headers(headers)?;
+    }
     let mut body = vec![];
-    let mut limits = vec![];
+    let mut limits = String::new();
     let mut next = None;
     {
         let mut t = e.transfer();
         t.header_function(|line| {
             for key in ["RateLimit", "Retry-After"] {
-                if let Some(v) = header(line, key) {
-                    limits.push(format!("{key} {v:?}"));
+                if let Some(v) = header(line, key)
+                    && (authorization.is_none() || v.parse::<u64>().is_ok())
+                {
+                    limits.push_str(&format!(" {key} {v:?}"));
                 }
             }
             if let Some(v) = header(line, "Link") {
@@ -137,9 +175,9 @@ pub(super) fn metadata(url: &str) -> Result<(Vec<u8>, Option<String>)> {
             .map_err(|e| metadata_error(e, "Hub metadata unavailable or over 16 MiB"))?;
     }
     match e.response_code()? {
-        200 => Ok((body, next)),
-        429 => Err(format!("RATE_LIMITED 429 {}", limits.join(" ")).into()),
-        401 | 403 | 404 => Err("Hub repository unavailable or requires approval".into()),
+        200 => Ok(Reply::Body(body, next)),
+        429 => Err(format!("RATE_LIMITED 429{limits}").into()),
+        401 | 403 | 404 => Ok(Reply::Denied),
         n => Err(format!("Hub HTTP {n}").into()),
     }
 }
@@ -165,6 +203,27 @@ mod tests {
                 metadata_error(curl::Error::new(code), "unavailable"),
                 "unavailable"
             );
+        }
+    }
+
+    #[test]
+    fn credentials_never_leave_direct_model_metadata() {
+        let auth = Some("Authorization: Bearer hf_x");
+        for (url, expected) in [
+            (
+                "https://huggingface.co/api/models?search=a",
+                "credentials are limited to model metadata",
+            ),
+            (
+                "https://huggingface.co/a/b/raw/main/LICENSE",
+                "credentials are limited to model metadata",
+            ),
+            (
+                "https://us.aws.cdn.hf.co/api/models/a/b",
+                "unexpected API origin",
+            ),
+        ] {
+            assert_eq!(get(url, auth).err().unwrap().to_string(), expected);
         }
     }
 

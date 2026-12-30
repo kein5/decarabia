@@ -174,7 +174,8 @@ pub fn install(
         .unwrap()
         .insert("artifacts".into(), Value::Array(artifacts));
     let draft_text = toml::to_string(&manifest)?;
-    let review = Sha256Digest::from_bytes(format!("gated={}\n{draft_text}", inv.gated).as_bytes());
+    let review =
+        Sha256Digest::from_bytes(format!("{}{draft_text}", inv.review_policy()).as_bytes());
     let id = review.to_string();
     let needed = bytes
         .checked_mul(2)
@@ -193,7 +194,7 @@ pub fn install(
         ));
     }
     draft::approve(&id, unknown, approval.accept, approval.unknown)?;
-    if inv.gated && std::env::var_os("HF_TOKEN").is_none() {
+    if inv.requires_token() && std::env::var_os("HF_TOKEN").is_none() {
         return Err("Hub approval and HF_TOKEN required".into());
     }
     if dir.join("decarabia.lock").try_exists()? && !dir.join("catalog/hub.toml").try_exists()? {
@@ -261,7 +262,7 @@ pub fn install(
             url: &source,
             size: file.size.try_into()?,
             expected: file.expected.as_ref().or_else(|| fixed.get(&file.path)),
-            gated: inv.gated,
+            requires_token: inv.requires_token(),
         };
         let d = job.fetch(&spec, progress)?;
         entry
@@ -468,7 +469,7 @@ fn install_github_with(
             url: &source,
             size: file.size.try_into()?,
             expected: file.expected.as_ref().or_else(|| fixed.get(&file.path)),
-            gated: false,
+            requires_token: false,
         };
         let d = job.fetch_with(&spec, progress, &connect)?;
         entry
@@ -565,7 +566,7 @@ fn sync_with(
                 continue;
             }
             let source = &f["source"];
-            let (url, gated) = match source["kind"].as_str().unwrap() {
+            let (url, requires_token) = match source["kind"].as_str().unwrap() {
                 "https" => (source["url"].as_str().unwrap().to_string(), false),
                 "github-release" => (
                     github::asset_url(
@@ -580,7 +581,10 @@ fn sync_with(
                     let rev = source["revision"].as_str().unwrap();
                     let reference = format!("{repo}@{rev}");
                     if !policies.contains_key(&reference) {
-                        policies.insert(reference.clone(), hub::inspect(&reference)?.gated);
+                        policies.insert(
+                            reference.clone(),
+                            hub::inspect(&reference)?.requires_token(),
+                        );
                     }
                     (
                         hub::inventory::url(repo, rev, source["file"].as_str().unwrap())?,
@@ -594,7 +598,7 @@ fn sync_with(
                     url: &url,
                     size: (f["size"].as_integer().unwrap() as u64).try_into()?,
                     expected: Some(&digest),
-                    gated,
+                    requires_token,
                 },
                 progress,
                 &connect,
@@ -695,6 +699,246 @@ mod tests {
             .next()
             .unwrap()
             .to_owned()
+    }
+
+    fn run_child(test: &str, token: Option<&str>) {
+        let name = test.rsplit("::").next().unwrap();
+        let work = TempDir::new(&format!("{name}-{}", token.is_some()));
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", test])
+            .env("DECA_PRIVATE_TEST", test)
+            .env("DECARABIA_HOME", work.0.join("store"));
+        match token {
+            Some(t) => child.env("HF_TOKEN", t),
+            None => child.env_remove("HF_TOKEN"),
+        };
+        assert!(child.status().unwrap().success(), "{test} failed in child");
+    }
+
+    const PRIVATE_REV: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    fn model_json(id: &str, private: &str) -> String {
+        format!(
+            r#"{{"id":"{id}","private":{private},"gated":false,"sha":"{PRIVATE_REV}","siblings":[{{"rfilename":"LICENSE","size":20}},{{"rfilename":"secret.onnx","size":4}}],"pipeline_tag":"asr","tags":[],"cardData":{{"license":"mit"}}}}"#
+        )
+    }
+
+    fn request_line(req: &str) -> (&str, bool) {
+        let auth = req.contains("Authorization");
+        if auth {
+            assert!(req.contains("Authorization: Bearer hf_mock\n"));
+        }
+        (req.split_whitespace().nth(1).unwrap(), auth)
+    }
+
+    #[test]
+    fn private_metadata_retries_with_token_only_for_direct_model_queries() {
+        const TEST: &str = "offline::online::tests::private_metadata_retries_with_token_only_for_direct_model_queries";
+        if std::env::var("DECA_PRIVATE_TEST").as_deref() != Ok(TEST) {
+            run_child(TEST, Some("hf_mock"));
+            run_child(TEST, None);
+            run_child(TEST, Some("hf_"));
+            return;
+        }
+        let token = std::env::var("HF_TOKEN").ok();
+        assert!(matches!(token.as_deref(), None | Some("hf_mock" | "hf_")));
+        let (addr, server) = start_server(
+            |req, _| {
+                let (path, auth) = request_line(req);
+                if path.starts_with("/huggingface.co/api/models?") {
+                    assert!(!auth, "search sent credentials");
+                    return http_reply("404 Not Found", &[], b"");
+                }
+                let repo = path
+                    .strip_prefix("/huggingface.co/api/models/")
+                    .and_then(|p| p.strip_suffix("?blobs=true"))
+                    .unwrap_or_else(|| panic!("unexpected request"));
+                let json = |private| model_json(repo, private);
+                match (repo, auth) {
+                    ("test/public", false) => http_reply("200 OK", &[], json("false").as_bytes()),
+                    ("test/leak", false) => http_reply("200 OK", &[], json("true").as_bytes()),
+                    ("test/moved", false) => http_reply("401 Unauthorized", &[], b""),
+                    ("test/flip", false) => http_reply("403 Forbidden", &[], b""),
+                    (_, false) => http_reply("404 Not Found", &[], b""),
+                    ("test/moved", true) => http_reply(
+                        "302 Found",
+                        &[(
+                            "Location",
+                            "https://huggingface.co/api/models/test/public?blobs=true",
+                        )],
+                        b"",
+                    ),
+                    ("test/busy", true) => {
+                        http_reply("429 Too Many Requests", &[("Retry-After", "hf_mock")], b"")
+                    }
+                    ("test/flip", true) => http_reply("200 OK", &[], json("false").as_bytes()),
+                    ("test/vague", true) => http_reply("200 OK", &[], json("null").as_bytes()),
+                    ("test/secret", true) => http_reply("200 OK", &[], json("true").as_bytes()),
+                    _ => panic!("unexpected request"),
+                }
+            },
+            if token.as_deref() == Some("hf_mock") {
+                13
+            } else {
+                1
+            },
+        );
+        hub::http::MOCK.set(Some(addr));
+        let denied = |reference: &str| hub::inspect(reference).err().unwrap().to_string();
+        let unavailable = "Hub repository unavailable or requires approval";
+        if token.as_deref() != Some("hf_mock") {
+            let expected = if token.is_some() {
+                "invalid HF_TOKEN"
+            } else {
+                unavailable
+            };
+            assert_eq!(denied("test/secret"), expected);
+            assert_eq!(server.join().unwrap().len(), 1);
+            return;
+        }
+        let public = hub::inspect("test/public").unwrap();
+        assert!(!public.private && !public.requires_token());
+        let search = hub::search(&hub::Query {
+            search: "secret",
+            ..Default::default()
+        });
+        assert_eq!(search.err().unwrap().to_string(), unavailable);
+        assert_eq!(denied("test/moved"), "Hub HTTP 302");
+        assert_eq!(denied("test/busy"), "RATE_LIMITED 429");
+        for reference in ["test/flip", "test/leak", "test/vague"] {
+            assert!(denied(reference).contains("visibility"), "{reference}");
+        }
+        let secret = hub::inspect("test/secret").unwrap();
+        assert!(secret.private && !secret.gated && secret.requires_token());
+        assert!(secret.summary().contains(" gated=false private=true "));
+        assert_eq!(secret.terms().unwrap().0, draft::UNKNOWN);
+        let requests = server.join().unwrap();
+        let authorized = requests
+            .iter()
+            .map(|r| request_line(r))
+            .filter(|(_, auth)| *auth)
+            .map(|(path, _)| path)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            authorized,
+            ["moved", "busy", "flip", "vague", "secret"]
+                .map(|name| format!("/huggingface.co/api/models/test/{name}?blobs=true"))
+        );
+        assert_eq!(requests.len(), 13);
+    }
+
+    #[test]
+    fn private_install_and_sync_send_token_only_to_hub_after_approval() {
+        const TEST: &str = "offline::online::tests::private_install_and_sync_send_token_only_to_hub_after_approval";
+        if std::env::var("DECA_PRIVATE_TEST").as_deref() != Ok(TEST) {
+            run_child(TEST, Some("hf_mock"));
+            return;
+        }
+        assert!(std::env::var("HF_TOKEN").as_deref() == Ok("hf_mock"));
+        let root = store::root().unwrap();
+        let dir = root.parent().unwrap().join("bundle");
+        let fresh = root.parent().unwrap().join("fresh-store");
+        let meta = "/huggingface.co/api/models/test/secret?blobs=true";
+        let pinned =
+            format!("/huggingface.co/api/models/test/secret/revision/{PRIVATE_REV}?blobs=true");
+        let revision = pinned.clone();
+        let resolve = format!("/huggingface.co/test/secret/resolve/{PRIVATE_REV}/secret.onnx");
+        let cdn = "/us.aws.cdn.hf.co/secret?sig=private_test";
+        let served = resolve.clone();
+        let (addr, server) = start_server(
+            move |req, _| match request_line(req) {
+                (p, false) if p == meta || p == revision => http_reply("404 Not Found", &[], b""),
+                (p, true) if p == meta || p == revision => {
+                    http_reply("200 OK", &[], model_json("test/secret", "true").as_bytes())
+                }
+                (p, true) if p == served => http_reply(
+                    "302 Found",
+                    &[(
+                        "Location",
+                        "https://us.aws.cdn.hf.co/secret?sig=private_test",
+                    )],
+                    b"",
+                ),
+                (p, false) if p == cdn => http_reply("200 OK", &[], b"data"),
+                _ => panic!("unexpected request"),
+            },
+            12,
+        );
+        hub::http::MOCK.set(Some(addr));
+        let sel = Selection {
+            reference: "test/secret",
+            package: "demo/secret",
+            version: "1.0.0",
+            runtime: "onnxruntime",
+            runtime_version: "1.18.0",
+            format: "onnx",
+            roles: BTreeMap::new(),
+            terms: None,
+        };
+        let preview = install(&dir, &sel, Approval::default(), &mut |_| true).unwrap();
+        assert!(preview.contains(" gated=false private=true "), "{preview}");
+        assert!(preview.contains(draft::UNKNOWN), "{preview}");
+        let id = extract_accept_hash(&preview);
+        assert!(
+            preview.contains(&format!("--accept-unknown {id}")),
+            "{preview}"
+        );
+        let err = install(
+            &dir,
+            &sel,
+            Approval {
+                accept: Some(&id),
+                unknown: None,
+            },
+            &mut |_| true,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("UNKNOWN_TERMS"), "{err}");
+        assert!(!dir.exists() && !root.exists());
+        let approved = Approval {
+            accept: Some(&id),
+            unknown: Some(&id),
+        };
+        install(&dir, &sel, approved, &mut |_| true).unwrap();
+        let lock = fs::read_to_string(dir.join("decarabia.lock")).unwrap();
+        assert!(
+            lock.contains(&Sha256Digest::from_bytes(b"data").to_string()),
+            "{lock}"
+        );
+        let pin = Sha256Digest::from_bytes(lock.as_bytes()).to_string();
+        sync_with(
+            &fresh,
+            &dir.join("decarabia.toml"),
+            &dir,
+            &dir.join("decarabia.lock"),
+            Approval {
+                accept: Some(&pin),
+                unknown: Some(&pin),
+            },
+            &mut |_| true,
+            hub::http::connection,
+        )
+        .unwrap();
+        let requests = server.join().unwrap();
+        let seen = requests.iter().map(|r| request_line(r)).collect::<Vec<_>>();
+        let review = [(meta, false), (meta, true)];
+        let pinned_review = [(pinned.as_str(), false), (pinned.as_str(), true)];
+        let fetch = [(resolve.as_str(), true), (cdn, false)];
+        assert_eq!(
+            seen,
+            [review, review, review, fetch, pinned_review, fetch].concat()
+        );
+        for bytes in [
+            lock.into_bytes(),
+            fs::read(store::database_path(&root)).unwrap(),
+            fs::read(store::database_path(&fresh)).unwrap(),
+        ] {
+            for secret in ["hf_mock", "private_test"] {
+                assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()));
+            }
+        }
     }
 
     #[test]

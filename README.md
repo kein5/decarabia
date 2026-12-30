@@ -116,6 +116,8 @@ Get-FileHash -Algorithm SHA256 (Join-Path $view 'onnx\model_int8.onnx')
 
 Use `--file path=skip` to exclude a suggested companion and `--file path=role` to assign a role. Unsupported formats, including pickle candidates, cannot be enabled by assigning a role. When terms are unknown the CLI requires a second, separate `--accept-unknown` with the same review hash. Acknowledging uncertainty grants no rights. Gated downloads require approval on the Hub and an existing `HF_TOKEN` environment variable. Direct connections require a public IPv4 address.
 
+For a private Hugging Face model, set `HF_TOKEN` in the process environment with read access and pass the repository ID directly to `info` or `install`. Search stays anonymous. If the anonymous metadata request returns 401, 403 or 404, the CLI retries it once with the token on huggingface.co. The preview shows `private=true`. Review the terms yourself. Private installs require both approval flags, even when the model card names a license. Keep the bundle, store and terminal output private because they identify the repository. Never put a token on the command line.
+
 Keep the generated bundle. Repeat the approved command after interruption. To reproduce an existing lock, use `decarabia sync PROJECT BUNDLE LOCK --accept LOCK_SHA256` with the final lock hash. Review the original terms first. The lock hash differs from the review hash. A trusted local bundle may also declare fixed HTTPS files. The transport accepts simple HTTPS origins without URL credentials, explicit ports or query parameters. For Hub downloads, redirects outside the source origin are restricted to supported Hub delivery hosts.
 
 ## Manage local files
