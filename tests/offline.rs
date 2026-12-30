@@ -809,7 +809,7 @@ fn gc_rejects_a_dangling_lock() {
     let old = d.import("a", &hash, 0);
     d.import("a", &hash, 0);
     let view = d.0.join("a/views").join(old);
-    let locks = d.0.join("a/locks");
+    let locks = d.0.join("a").join("locks");
     fs::create_dir_all(&locks).unwrap();
     let lock = locks.join("gc");
     symlink("retired", &lock).unwrap();
@@ -835,7 +835,7 @@ fn sync_rejects_a_dangling_job_lock() {
     let hash = d.resolve();
     d.import("a", &hash, 0);
     let before = d.run("a", &["path", "demo/ja-asr"], 0);
-    let locks = d.0.join("a/locks");
+    let locks = d.0.join("a").join("locks");
     fs::create_dir_all(&locks).unwrap();
     let lock = locks.join(&hash);
     symlink("retired", &lock).unwrap();
