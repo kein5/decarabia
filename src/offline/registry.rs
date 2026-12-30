@@ -57,11 +57,14 @@ fn create(root: &Path, path: &Path) -> Result<File> {
 pub(super) fn open_lock(root: &Path, name: &str) -> Result<File> {
     let dir = root.join("locks");
     directory(root, &dir, true)?;
-    let path = dir.join(name);
-    match File::create_new(&path) {
+    open_or_create_regular(&dir.join(name))
+}
+
+pub(super) fn open_or_create_regular(path: &Path) -> Result<File> {
+    match File::create_new(path) {
         Ok(file) => Ok(file),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            if !regular(&path)? {
+            if !regular(path)? {
                 return Err(format!("expected regular file: {}", path.display()).into());
             }
             Ok(File::options().read(true).write(true).open(path)?)

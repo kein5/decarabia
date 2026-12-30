@@ -251,15 +251,7 @@ impl Job {
                 return Err("INTEGRITY_MISMATCH: corrupt CAS".into());
             }
         }
-        if part.try_exists()? {
-            registry::regular(&part)?;
-        }
-        let mut out = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(&part)?;
+        let mut out = registry::open_or_create_regular(&part)?;
         let mut checkpoint = |count: u64, tag: Option<&str>| -> Result<()> {
             let other: i64 = self.db.query_row(
                 "SELECT coalesce(sum(reserved),0) FROM jobs WHERE id<>?",
@@ -780,6 +772,53 @@ mod tests {
             ],
         );
         assert!(req.iter().all(|r| r.contains("If-Range: \"a\"")));
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    #[cfg_attr(windows, ignore = "requires permission to create symbolic links")]
+    fn resume_rejects_a_dangling_partial_link() -> Result<()> {
+        #[cfg(unix)]
+        use std::os::unix::fs::symlink;
+        #[cfg(windows)]
+        use std::os::windows::fs::symlink_file as symlink;
+
+        let root = std::env::temp_dir().join(format!("deca-part-link-{}", std::process::id()));
+        fs::create_dir(&root)?;
+        let digest = Sha256Digest::from_bytes(b"abcdef");
+        let file = Download {
+            url: "https://test.invalid/weights",
+            size: 6.try_into()?,
+            expected: Some(&digest),
+            gated: false,
+        };
+        let mut job = Job::begin_at(root.clone(), &digest, &[])?;
+        job.queue(file.size.get())?;
+        let first = job
+            .fetch_with(&file, &mut |_| true, |_| Err("offline".into()))
+            .unwrap_err();
+        assert_eq!(first.to_string(), "offline");
+        let dir = root.join("staging").join(&job.id);
+        let part = fs::read_dir(&dir)?.next().unwrap()?.path();
+        fs::remove_file(&part)?;
+        symlink("retired", &part)?;
+
+        job.queue(file.size.get())?;
+        let error = job
+            .fetch_with(&file, &mut |_| true, |_| panic!("unexpected connection"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(&part.display().to_string()), "{error}");
+        assert_eq!(fs::read_link(&part)?, Path::new("retired"));
+        for path in [dir.join("retired"), store::blob_path(&root, &digest)] {
+            assert_eq!(
+                fs::symlink_metadata(path).unwrap_err().kind(),
+                std::io::ErrorKind::NotFound
+            );
+        }
+        drop(job);
+        fs::remove_dir_all(root)?;
+        Ok(())
     }
 
     #[test]
