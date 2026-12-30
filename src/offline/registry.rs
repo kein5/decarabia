@@ -97,9 +97,10 @@ pub(super) fn connect(root: &Path) -> Result<Connection> {
 }
 
 pub(super) fn connect_existing(root: &Path, read_only: bool) -> Result<Connection> {
-    let path = store::database_path(root);
-    if !path.try_exists().map_err(|e| database_error(root, e))? {
-        return Err("no store database".into());
+    match fs::symlink_metadata(store::database_path(root)) {
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err("no store database".into()),
+        Err(e) => return Err(database_error(root, e)),
     }
     if !read_only {
         return connect(root);
