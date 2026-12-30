@@ -221,7 +221,9 @@ decarabia path demo/ja-asr
 
 Repair uses the stored lock and checks the registration, manifest pins, license texts and required approvals. It works offline. It will not reconstruct a missing database, accept terms or download files. An active job, insufficient space or a storage error can stop repair with exit code 4.
 
-For each missing or damaged blob, repair looks for a local copy that matches the pinned size and SHA-256. It can use a previous view or a copy tracked by an interrupted collection. It moves damaged blobs to `trash/quarantine` and leaves them there for inspection. If a required digest is unavailable, repair reports `MISSING_OFFLINE` and the digest, keeps the registrations and exits with code 5. Recover from a consistent backup or import the original files into a new store.
+For each missing or damaged blob, repair looks for a local copy that matches the pinned size and SHA-256. It can use a previous view or a copy tracked by an interrupted collection. If a required digest is unavailable, repair reports `MISSING_OFFLINE` and the digest, keeps the registrations and exits with code 5. Recover from a consistent backup or import the original files into a new store.
+
+Repair moves damaged blobs to `trash/quarantine` for inspection, even when no replacement is available. `doctor` reports how many entries remain there. They still take up space after `gc`. Verify the repaired packages and keep a backup before removing any quarantined files yourself.
 
 If only a blob needed repair, the current paths stay the same. If a view file was missing or damaged, repair builds a separate generation for the entire lock. It switches registrations only after verification. Other projects keep their selection priority. Check the new paths and close applications using old ones before running `gc`.
 

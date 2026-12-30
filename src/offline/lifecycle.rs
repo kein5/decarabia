@@ -111,6 +111,10 @@ pub fn doctor() -> Result<String> {
         &db,
         "SELECT 'pending collection '||kind||' '||name FROM garbage",
     )?);
+    let retained = entries(&root, &root.join("trash/quarantine"))?.len();
+    if retained > 0 {
+        lines.push(format!("excluded from gc: trash/quarantine ({retained})"));
+    }
     let recorded = names(
         &db,
         "SELECT digest FROM files UNION SELECT digest FROM checkpoints WHERE digest IS NOT NULL",

@@ -66,13 +66,15 @@ fn restores_a_missing_or_corrupt_blob_and_keeps_the_verified_view() {
     d.run("a", &["repair", PACKAGE], 0);
     assert_eq!(fs::read(&blob).unwrap(), original);
     assert_eq!(fs::read_dir(d.0.join("a/views")).unwrap().count(), 1);
+    let notice = "excluded from gc: trash/quarantine (1)";
+    assert_eq!(d.run("a", &["doctor"], 0), notice);
     d.run("a", &["gc"], 0);
+    assert_eq!(d.run("a", &["doctor"], 0), notice);
     let mut trash = fs::read_dir(d.0.join("a/trash/quarantine")).unwrap();
-    assert_eq!(
-        fs::read(trash.next().unwrap().unwrap().path()).unwrap(),
-        bad
-    );
+    let saved = trash.next().unwrap().unwrap();
     assert!(trash.next().is_none());
+    assert_eq!(fs::read(saved.path()).unwrap(), bad);
+    fs::remove_file(saved.path()).unwrap();
     assert_eq!(d.run("a", &["doctor"], 0), "ok");
 }
 
