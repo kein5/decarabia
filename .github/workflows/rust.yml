@@ -44,9 +44,17 @@ jobs:
       - name: Build the old CLI separately
         run: cargo build --locked --manifest-path target/v010/Cargo.toml --target-dir target/v010-build
       - name: Verify a store created by v0.1.0
+        shell: pwsh
         env:
           DECARABIA_V010_BIN: ${{ github.workspace }}/target/v010-build/debug/decarabia${{ runner.os == 'Windows' && '.exe' || '' }}
-        run: cargo test --locked --test offline -- --ignored --exact legacy_store_roundtrip
+        run: |
+          $test = 'legacy_store_roundtrip'
+          cargo test --locked --test offline -- --ignored --exact $test --format pretty --color never |
+            Tee-Object -Variable output
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($output -cnotcontains "test $test ... ok") {
+            throw "Expected a passing result for $test"
+          }
       - name: Exercise the store and transfer recovery on ReFS
         if: runner.os == 'Windows'
         shell: pwsh
