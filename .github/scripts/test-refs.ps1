@@ -43,8 +43,15 @@ try {
     if ($LASTEXITCODE) { throw "GC link tests failed ($LASTEXITCODE)" }
     cargo test --locked --features hub --test offline -- --ignored --exact sync_rejects_a_dangling_job_lock
     if ($LASTEXITCODE) { throw "sync lock test failed ($LASTEXITCODE)" }
-    cargo test --locked --features hub --lib offline::transfer:: -- --include-ignored --nocapture
+    cargo test --locked --features hub --lib offline::transfer:: -- --nocapture
     if ($LASTEXITCODE) { throw "transfer recovery failed ($LASTEXITCODE)" }
+    $partialLinkTest = 'offline::transfer::tests::resume_rejects_a_dangling_partial_link'
+    cargo test --locked --features hub --lib -- --ignored --exact $partialLinkTest --format pretty --color never |
+        Tee-Object -Variable partialLinkOutput
+    if ($LASTEXITCODE) { throw "partial link test failed ($LASTEXITCODE)" }
+    if ($partialLinkOutput -cnotcontains "test $partialLinkTest ... ok") {
+        throw "Expected a passing result for $partialLinkTest"
+    }
     $completed = $true
 } finally {
     $env:TMP = $originalTmp
