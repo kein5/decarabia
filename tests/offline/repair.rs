@@ -98,6 +98,86 @@ fn recovers_the_current_view_and_blob_from_an_older_view_protected_by_gc() {
 }
 
 #[test]
+fn retries_after_repair_is_killed_between_view_publication_and_commit() {
+    let (d, donor, prior, blob) = fixture("repair-killed");
+    let original = fs::read(&prior).unwrap();
+    let hash = Sha256Digest::from_bytes(&fs::read(d.0.join("lock")).unwrap());
+    let live = d.import("a", &hash.to_string(), 0);
+    let before = d.run("a", &["list"], 0);
+    fs::remove_dir_all(d.0.join("a/views").join(&live)).unwrap();
+    fs::remove_file(&blob).unwrap();
+
+    let abandoned = kill_repair_after_publication(&d, &donor);
+    assert_eq!(d.run("a", &["list"], 0), before);
+    let diagnosis = d.run("a", &["doctor"], 0);
+    for item in ["unregistered view", "staging"] {
+        assert!(
+            diagnosis.contains(&format!("{item} \"{abandoned}\"")),
+            "{diagnosis}"
+        );
+    }
+    let published = d.0.join("a/views").join(&abandoned).join(MODEL);
+    assert_eq!(fs::read(published).unwrap(), original);
+    assert_eq!(fs::read(&blob).unwrap(), original);
+    for args in [&["gc", "--dry-run"][..], &["gc"]] {
+        assert!(d.run("a", args, 2).contains(&live));
+        assert_eq!(fs::read(&prior).unwrap(), original);
+    }
+
+    d.run("a", &["repair", PACKAGE], 0);
+    let verified = d.run("a", &["verify", PACKAGE], 0);
+    let current = verified.strip_prefix("verified 3 files in ").unwrap();
+    assert_ne!(current, abandoned);
+    assert_ne!(current, live);
+    assert_eq!(d.run("a", &["repair", DEPENDENCY], 0), verified);
+    d.run("a", &["gc"], 0);
+    assert!(!prior.exists());
+    assert_eq!(d.run("a", &["verify", DEPENDENCY], 0), verified);
+}
+
+fn kill_repair_after_publication(d: &Demo, donor: &str) -> String {
+    use std::time::{Duration, Instant};
+
+    let root = d.0.join("a");
+    let views = root.join("views");
+    // SQLite's rollback journal lets a writer start while a reader blocks commit.
+    let reader = rusqlite::Connection::open(root.join("db.sqlite3")).unwrap();
+    reader
+        .execute_batch("BEGIN; SELECT generation FROM current;")
+        .unwrap();
+    let mut repair = Command::new(env!("CARGO_BIN_EXE_decarabia"))
+        .current_dir(&d.0)
+        .env("DECARABIA_HOME", &root)
+        .args(["repair", PACKAGE])
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    let published = loop {
+        if let Some(status) = repair.try_wait().unwrap() {
+            panic!("repair exited before interruption: {status}");
+        }
+        let other = fs::read_dir(&views)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .find(|name| name != donor);
+        if other.is_some() || start.elapsed() > Duration::from_secs(15) {
+            break other;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    repair.kill().unwrap();
+    let status = repair.wait().unwrap();
+    assert!(
+        !status.success(),
+        "repair completed before interruption: {status}"
+    );
+    published
+        .expect("timed out waiting for a new view")
+        .into_string()
+        .unwrap()
+}
+
+#[test]
 fn names_the_unrecoverable_digest_and_preserves_the_registration() {
     let (d, _, view, blob) = fixture("repair-offline");
     let digest = Sha256Digest::from_bytes(&fs::read(&blob).unwrap()).to_string();
