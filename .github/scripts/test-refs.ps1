@@ -1,5 +1,29 @@
 # Run on a disposable Windows runner with the Storage module and administrator rights.
 $ErrorActionPreference = 'Stop'
+
+function Invoke-ReFSTests {
+    param(
+        [string]$Name,
+        [string[]]$CargoArgs,
+        [string[]]$Expected,
+        [switch]$Ignored,
+        [switch]$NoCapture
+    )
+    $testArgs = @('--format', 'pretty', '--color', 'never', '--show-output')
+    if ($Ignored) { $testArgs += @('--ignored', '--exact') + $Expected }
+    if ($NoCapture) { $testArgs += '--nocapture' }
+    cargo test --locked @CargoArgs -- @testArgs | Tee-Object -Variable output
+    if ($LASTEXITCODE) { throw "$Name failed ($LASTEXITCODE)" }
+
+    # Child processes can interrupt progress lines. Check the final list of successes.
+    $successes = [Array]::LastIndexOf($output, 'successes:')
+    foreach ($test in $Expected) {
+        if ($successes -lt 0 -or [Array]::IndexOf($output, "    $test", $successes + 1) -lt 0) {
+            throw "Expected a passing result for $test"
+        }
+    }
+}
+
 $work = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()))
 $image = Join-Path $work 'store.vhdx'
 $script = Join-Path $work 'create.txt'
@@ -30,32 +54,19 @@ try {
     }
     $env:TMP = $env:TEMP = "$($volume.DriveLetter):\"
     Write-Host "Running offline tests on $($volume.FileSystem) at $env:TMP"
-    cargo test --locked --lib offline::clone::probe_block_clone -- --ignored --nocapture
-    if ($LASTEXITCODE) { throw "clone probe failed ($LASTEXITCODE)" }
-    cargo test --locked --test offline
-    if ($LASTEXITCODE) { throw "offline tests failed ($LASTEXITCODE)" }
-    $linkTests = @(
+    Invoke-ReFSTests 'clone probe' '--lib' -Ignored -NoCapture -Expected 'offline::clone::probe_block_clone'
+    Invoke-ReFSTests 'offline tests' @('--test', 'offline') -Expected 'large_view_preserves_tail_and_isolates_writes'
+    Invoke-ReFSTests 'GC link tests' @('--test', 'offline') -Ignored -Expected @(
         'gc_rejects_a_dangling_database_link'
         'gc_rejects_a_dangling_lock'
         'gc_preview_rejects_linked_database_sidecars'
     )
-    cargo test --locked --test offline -- --ignored --exact @linkTests
-    if ($LASTEXITCODE) { throw "GC link tests failed ($LASTEXITCODE)" }
-    cargo test --locked --features hub --test offline -- --ignored --exact sync_rejects_a_dangling_job_lock
-    if ($LASTEXITCODE) { throw "sync lock test failed ($LASTEXITCODE)" }
-    cargo test --locked --features hub --lib offline::transfer:: -- --nocapture --format pretty --color never |
-        Tee-Object -Variable transferOutput
-    if ($LASTEXITCODE) { throw "transfer recovery failed ($LASTEXITCODE)" }
-    if (-not ($transferOutput -cmatch '^test result: ok\. [1-9][0-9]* passed;')) {
-        throw 'Expected at least one passing transfer recovery test'
-    }
-    $partialLinkTest = 'offline::transfer::tests::resume_rejects_a_dangling_partial_link'
-    cargo test --locked --features hub --lib -- --ignored --exact $partialLinkTest --format pretty --color never |
-        Tee-Object -Variable partialLinkOutput
-    if ($LASTEXITCODE) { throw "partial link test failed ($LASTEXITCODE)" }
-    if ($partialLinkOutput -cnotcontains "test $partialLinkTest ... ok") {
-        throw "Expected a passing result for $partialLinkTest"
-    }
+    Invoke-ReFSTests 'sync lock test' @('--features', 'hub', '--test', 'offline') -Ignored `
+        -Expected 'sync_rejects_a_dangling_job_lock'
+    Invoke-ReFSTests 'transfer recovery' @('--features', 'hub', '--lib', 'offline::transfer::') -NoCapture `
+        -Expected 'offline::transfer::tests::resume_after_process_exit'
+    Invoke-ReFSTests 'partial link test' @('--features', 'hub', '--lib') -Ignored `
+        -Expected 'offline::transfer::tests::resume_rejects_a_dangling_partial_link'
     $completed = $true
 } finally {
     $env:TMP = $originalTmp
