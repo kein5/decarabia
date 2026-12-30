@@ -22,15 +22,19 @@ Both x86-64 archives include Hub support. Linux requires glibc 2.34 or newer and
 
 We ran the [offline demo](https://github.com/kein5/decarabia/actions/runs/52689367484) on Ubuntu 22.04 and Windows Server 2025 using test archives built from `7e9932a`. On each system, the extracted CLI registered two packages in the same generation. `verify` checked three files and `doctor` reported `ok`.
 
+The same Linux executable also passed the offline demo in an AlmaLinux 9.9 container with glibc 2.34. The loader printed `no version information available` for `libcurl.so.4`. Check the command's exit status and any other messages. `gc` kept the registered files intact. After we removed the registration, the preview and the actual collection both reported four objects.
+
 The maintainer confirmed that a real model transfer resumed after an interruption on a physical Windows machine using ReFS. The file hash and package registration passed verification. A separate test used synthetic data on a ReFS virtual disk.
 
 On Linux, Hugging Face Hub denied access to one `black-forest-labs/FLUX.1-dev` file before account approval. The authenticated request returned HTTP 403 with `GatedRepo`, and `install` exited with code 3. After approval, `install` exited with code 0 in a fresh store. The downloaded file matched the Hub and lock SHA-256 digests. `verify` checked one file and `doctor` reported `ok`.
 
 ## What hasn't been verified
 
+The AlmaLinux container test used local files only. It did not exercise HTTPS.
+
 The [gated test](https://github.com/kein5/decarabia/blob/v0.2.0/docs/0.2.0-review.md#ゲート付きモデルの取得) used Linux build `96235e4` and only the 167,666,902-byte VAE file. It did not cover private repositories or gated downloads on Windows. We did not repeat the account test after changing how Decarabia opens lock files and partial downloads.
 
-Linux transfer recovery passed on a loop-mounted ext4 filesystem. Recovery on a dedicated physical ext4 partition remains untested. The Linux demo ran with glibc 2.35. Inspection of the executable established the glibc 2.34 minimum.
+Linux transfer recovery passed on a loop-mounted ext4 filesystem. Recovery on a dedicated physical ext4 partition remains untested.
 
 ## Downloads
 
