@@ -1148,6 +1148,38 @@ fn gc_keeps_the_pending_record_until_the_live_blob_is_verified() {
 }
 
 #[test]
+fn gc_keeps_the_previous_generation_until_the_current_view_is_complete() {
+    let d = Demo::new("gc-missing-current");
+    let hash = d.resolve();
+    let old = d.import("a", &hash, 0);
+    let live = d.import("a", &hash, 0);
+    let root = d.0.join("a");
+    let previous = root.join("views").join(&old);
+    let current = root.join("views").join(&live);
+    let file = "demo/logmel/frontend.onnx";
+    let bytes = fs::read(previous.join(file)).unwrap();
+    let saved = d.0.join("saved");
+    for missing in [current.clone(), current.join(file)] {
+        fs::rename(&missing, &saved).unwrap();
+        for args in [&["gc"][..], &["gc", "--dry-run"]] {
+            let error = d.run("a", args, 2);
+            assert!(error.contains(&live) && error.contains("view"), "{error}");
+            if missing != current {
+                assert!(error.contains(file), "{error}");
+            }
+            assert_eq!(fs::read(previous.join(file)).unwrap(), bytes);
+            assert!(!d.run("a", &["doctor"], 0).contains("pending collection"));
+        }
+        fs::rename(&saved, &missing).unwrap();
+    }
+    let preview = d.run("a", &["gc", "--dry-run"], 0);
+    assert_eq!(d.run("a", &["gc"], 0), preview);
+    assert!(!previous.exists());
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+    assert_eq!(d.run("a", &["doctor"], 0), "ok");
+}
+
+#[test]
 fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
     let d = Demo::new("live-trash");
     let hash = d.resolve();
@@ -1163,7 +1195,8 @@ fn gc_preserves_a_pending_view_referenced_again_after_interruption() {
     fs::rename(&view, &trash).unwrap();
     let before = d.run("a", &["doctor"], 0);
     assert!(before.contains("pending collection"));
-    d.run("a", &["gc", "--dry-run"], 0);
+    let error = d.run("a", &["gc", "--dry-run"], 2);
+    assert!(error.contains(&generation), "{error}");
     for _ in 0..2 {
         let error = d.run("a", &["gc"], 2);
         assert!(error.contains(&generation), "{error}");

@@ -132,7 +132,9 @@ If `remove` reports `failed to write to stdout`, it may already have removed the
 
 **Avoid automatic retries.** If the same project has registered the package again, repeating the command removes the new registration. Confirm that you still want to remove the project's current registration before retrying. Keep the same `--project OWNER`. Omitting it can remove another project's registration instead. If the retry reports `no root registration`, stop.
 
-Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Both GC modes stop if the file index for a registered generation disagrees with its stored lock. Use `doctor` to identify the damaged generation. Close applications using old paths first. Running applications do not yet hold leases. `doctor` reports damaged registrations and interrupted work. Automatic repair is deferred.
+Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Close applications using old paths first. Running applications do not yet hold leases.
+
+Both GC modes stop before collection if a registered file index disagrees with its stored lock or a file in a current view is missing. The error identifies the affected generation for a missing view. Use `decarabia doctor` to check file contents and find interrupted work.
 
 If a pending collection still has a registered view in `trash`, `gc` stops and reports the generation. Preserve the store and inspect `doctor` before recovery. For a pending blob referenced by an installed generation, GC verifies the stored copy or restores a verified copy from trash if the original is missing. If verification fails or neither copy exists, GC stops and keeps the pending record. A download checkpoint alone can precede both copies, so GC checks an available copy but allows both to be absent. A dry run estimates unreachable data only.
 
@@ -196,7 +198,7 @@ On Linux, if `import` reports `NO_SPACE`, replace `STORE` with the store directo
 
 If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries.
 
-**Check a restored store before running `gc`.** If you combine a newer database with older files, `list` can show a generation whose view is missing. Running `gc` can then remove the last remaining view.
+**Check a restored store before running `gc`.** If you combine a newer database with older files, `list` can show a generation whose view is missing. Both GC modes preserve the older views in that case. A file can still be present with the wrong contents, so verify the restored store before collection.
 
 1. Close all applications using the store and preserve the affected directory. Choose a consistent backup in which the database and files reflect the same point in time. Restore the entire store to a separate location. Set `DECARABIA_HOME` to that location.
 2. Run `decarabia doctor` and read its output even if it exits with code 0. An older database paired with newer files can leave an `unregistered view` even when the registered packages pass verification.

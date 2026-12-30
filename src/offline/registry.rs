@@ -42,11 +42,16 @@ pub(super) fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn open(root: &Path, path: &Path) -> Result<File> {
+fn require_file(root: &Path, path: &Path) -> Result<()> {
     directory(root, path.parent().unwrap(), false)?;
     if !regular(path)? {
         return Err(format!("expected regular file: {}", path.display()).into());
     }
+    Ok(())
+}
+
+pub(super) fn open(root: &Path, path: &Path) -> Result<File> {
+    require_file(root, path)?;
     Ok(File::open(path)?)
 }
 fn create(root: &Path, path: &Path) -> Result<File> {
@@ -659,12 +664,19 @@ pub(super) fn verify_file_index(conn: &Connection, generation: &str) -> Result<(
     verify_rows(conn, generation, Verification::Index).map(|_| ())
 }
 
+pub(super) fn require_current_view(root: &Path, conn: &Connection, generation: &str) -> Result<()> {
+    verify_rows(conn, generation, Verification::Presence(root))
+        .map(|_| ())
+        .map_err(|e| format!("cannot collect: current view {generation}: {e}").into())
+}
+
 pub(super) fn verify_view(root: &Path, conn: &Connection, generation: &str) -> Result<()> {
     verify_rows(conn, generation, Verification::View(root)).map(|_| ())
 }
 
 enum Verification<'a> {
     Index,
+    Presence(&'a Path),
     View(&'a Path),
     Generation(&'a Path),
 }
@@ -708,11 +720,16 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
             digest: row.get::<_, String>(3)?.parse()?,
             import_dir: String::new(),
         };
-        if let Verification::View(root) | Verification::Generation(root) = mode {
-            let view = store::view_path(root, generation, &file.package, &file.path)?;
-            if let Err(e) = check(root, &view, &file) {
-                errors.push(format!("view {}/{}: {e}", file.package, file.path));
+        let view = |root: &Path| store::view_path(root, generation, &file.package, &file.path);
+        let result = match mode {
+            Verification::Index => Ok(()),
+            Verification::Presence(root) => require_file(root, &view(root)?),
+            Verification::View(root) | Verification::Generation(root) => {
+                check(root, &view(root)?, &file)
             }
+        };
+        if let Err(e) = result {
+            errors.push(format!("view {}/{}: {e}", file.package, file.path));
         }
         if let Verification::Generation(root) = mode
             && let Err(e) = check(root, &store::blob_path(root, &file.digest), &file)
