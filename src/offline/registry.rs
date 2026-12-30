@@ -115,7 +115,8 @@ pub(super) fn read_transaction<'a>(
 ) -> Result<rusqlite::Transaction<'a>> {
     let sql_error = |e| database_error(root, e);
     let tx = conn.transaction().map_err(sql_error)?;
-    check_version(user_version(&tx).map_err(sql_error)?)?;
+    let version = user_version(&tx).map_err(sql_error)?;
+    check_version(version).map_err(|e| database_error(root, e))?;
     Ok(tx)
 }
 
