@@ -1,3 +1,6 @@
+mod recovery;
+pub use recovery::repair;
+
 use super::*;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use std::{
@@ -42,11 +45,16 @@ pub(super) fn directory(root: &Path, path: &Path, create: bool) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn open(root: &Path, path: &Path) -> Result<File> {
+fn require_file(root: &Path, path: &Path) -> Result<()> {
     directory(root, path.parent().unwrap(), false)?;
     if !regular(path)? {
         return Err(format!("expected regular file: {}", path.display()).into());
     }
+    Ok(())
+}
+
+pub(super) fn open(root: &Path, path: &Path) -> Result<File> {
+    require_file(root, path)?;
     Ok(File::open(path)?)
 }
 fn create(root: &Path, path: &Path) -> Result<File> {
@@ -312,18 +320,32 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
     if blob.try_exists()? {
         check(root, &blob, file)?;
     } else {
-        let part = job.join(format!("{}.part", file.digest));
-        let mut staging = create(root, &part)?;
         let input = source.join(&file.import_dir).join(file.path.to_string());
-        let source_file = open(source, &input).map_err(|e| format!("{}: {e}", input.display()))?;
-        if !store::stage_import(source_file, &mut staging, file.size, &file.digest)? {
-            return Err(Box::new(Mismatch(input)));
-        }
-        drop(staging);
-
+        let part = stage_blob(root, job, source, &input, file)?;
         fs::rename(part, &blob)?;
         sync_directory(blob.parent().unwrap())?;
     }
+    copy_view_file(root, job, file)
+}
+
+fn stage_blob(
+    root: &Path,
+    job: &Path,
+    source: &Path,
+    input: &Path,
+    file: &Artifact,
+) -> Result<PathBuf> {
+    let part = job.join(format!("{}.part", file.digest));
+    let mut staging = create(root, &part)?;
+    let source_file = open(source, input).map_err(|e| format!("{}: {e}", input.display()))?;
+    if !store::stage_import(source_file, &mut staging, file.size, &file.digest)? {
+        return Err(Box::new(Mismatch(input.to_owned())));
+    }
+    Ok(part)
+}
+
+fn copy_view_file(root: &Path, job: &Path, file: &Artifact) -> Result<()> {
+    let blob = store::blob_path(root, &file.digest);
     let dest = job
         .join("view")
         .join(file.package.to_string())
@@ -332,6 +354,42 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
     if !clone::copy(open(root, &blob)?, &mut copy, file)? {
         return Err(Box::new(Mismatch(dest)));
     }
+    Ok(())
+}
+
+fn ensure_absent(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+        Ok(_) => Err(format!("refusing to overwrite {}", path.display()).into()),
+    }
+}
+
+fn publish_view(root: &Path, job: &Path, generation: &str, files: &[Artifact]) -> Result<()> {
+    // Flush the nested directory entries as well as the file contents.
+    let mut dirs = std::collections::BTreeSet::new();
+    for file in files {
+        let dest = job
+            .join("view")
+            .join(file.package.to_string())
+            .join(file.path.to_string());
+        dirs.extend(
+            dest.ancestors()
+                .skip(1)
+                .take_while(|p| *p != job)
+                .map(Path::to_owned),
+        );
+    }
+    for dir in dirs.iter().rev() {
+        sync_directory(dir)?;
+    }
+    let views = root.join("views");
+    directory(root, &views, true)?;
+    let dest = views.join(generation);
+    ensure_absent(&dest)?;
+    fs::rename(job.join("view"), dest)?;
+    sync_directory(&views)?;
+    sync_directory(root)?;
     Ok(())
 }
 
@@ -478,28 +536,7 @@ pub(super) fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<St
                 ],
             )?;
         }
-        // Flush the nested directory entries as well as the file contents.
-        let mut dirs = std::collections::BTreeSet::new();
-        for file in &plan.files {
-            let dest = job
-                .join("view")
-                .join(file.package.to_string())
-                .join(file.path.to_string());
-            dirs.extend(
-                dest.ancestors()
-                    .skip(1)
-                    .take_while(|p| *p != job)
-                    .map(Path::to_owned),
-            );
-        }
-        for dir in dirs.iter().rev() {
-            sync_directory(dir)?;
-        }
-        let views = root.join("views");
-        directory(&root, &views, true)?;
-        fs::rename(job.join("view"), views.join(&generation))?;
-        sync_directory(&views)?;
-        sync_directory(&root)?;
+        publish_view(&root, &job, &generation, &plan.files)?;
         let accepted = plan.required().first().map(|key| &key.user);
         tx.execute(
             "INSERT INTO generations VALUES(?,?,?,?,unixepoch())",
@@ -651,12 +688,18 @@ pub(super) fn verify_generation(
     conn: &Connection,
     generation: &str,
 ) -> Result<String> {
-    let count = verify_rows(conn, generation, Verification::Generation(root))?;
+    let (count, _) = verify_rows(conn, generation, Verification::Generation(root))?;
     Ok(format!("verified {count} files in {generation}"))
 }
 
 pub(super) fn verify_file_index(conn: &Connection, generation: &str) -> Result<()> {
     verify_rows(conn, generation, Verification::Index).map(|_| ())
+}
+
+pub(super) fn require_current_view(root: &Path, conn: &Connection, generation: &str) -> Result<()> {
+    verify_rows(conn, generation, Verification::Presence(root))
+        .map(|_| ())
+        .map_err(|e| format!("cannot collect: current view {generation}: {e}").into())
 }
 
 pub(super) fn verify_view(root: &Path, conn: &Connection, generation: &str) -> Result<()> {
@@ -665,11 +708,16 @@ pub(super) fn verify_view(root: &Path, conn: &Connection, generation: &str) -> R
 
 enum Verification<'a> {
     Index,
+    Presence(&'a Path),
     View(&'a Path),
     Generation(&'a Path),
 }
 
-fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> Result<usize> {
+fn verify_rows(
+    conn: &Connection,
+    generation: &str,
+    mode: Verification<'_>,
+) -> Result<(usize, Table)> {
     let (lock, hash): (String, String) = conn.query_row(
         "SELECT lock_text, lock_hash FROM generations WHERE generation=?",
         [generation],
@@ -677,7 +725,7 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
     )?;
     let mut errors = vec![];
     let intact = Sha256Digest::from_bytes(lock.as_bytes()).to_string() == hash;
-    let mut expected = if intact {
+    let table = if intact {
         let table = parse_lock(&lock).ok();
         if let Verification::Generation(root) = mode {
             if let Some(digests) = table.as_ref().and_then(locked_terms) {
@@ -690,11 +738,12 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
                 errors.push("invalid terms in stored lock".to_owned());
             }
         }
-        table.as_ref().and_then(locked_files)
+        table
     } else {
         errors.push("stored lock digest mismatch".to_owned());
         None
     };
+    let mut expected = table.as_ref().and_then(locked_files);
     let mut stmt = conn.prepare(
         "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
     )?;
@@ -708,11 +757,16 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
             digest: row.get::<_, String>(3)?.parse()?,
             import_dir: String::new(),
         };
-        if let Verification::View(root) | Verification::Generation(root) = mode {
-            let view = store::view_path(root, generation, &file.package, &file.path)?;
-            if let Err(e) = check(root, &view, &file) {
-                errors.push(format!("view {}/{}: {e}", file.package, file.path));
+        let view = |root: &Path| store::view_path(root, generation, &file.package, &file.path);
+        let result = match mode {
+            Verification::Index => Ok(()),
+            Verification::Presence(root) => require_file(root, &view(root)?),
+            Verification::View(root) | Verification::Generation(root) => {
+                check(root, &view(root)?, &file)
             }
+        };
+        if let Err(e) = result {
+            errors.push(format!("view {}/{}: {e}", file.package, file.path));
         }
         if let Verification::Generation(root) = mode
             && let Err(e) = check(root, &store::blob_path(root, &file.digest), &file)
@@ -735,7 +789,7 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
     if !errors.is_empty() {
         return Err(errors.join("\n").into());
     }
-    Ok(count)
+    Ok((count, table.ok_or("invalid stored lock")?))
 }
 
 #[cfg(test)]

@@ -132,7 +132,9 @@ If `remove` reports `failed to write to stdout`, it may already have removed the
 
 **Avoid automatic retries.** If the same project has registered the package again, repeating the command removes the new registration. Confirm that you still want to remove the project's current registration before retrying. Keep the same `--project OWNER`. Omitting it can remove another project's registration instead. If the retry reports `no root registration`, stop.
 
-Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Both GC modes stop if the file index for a registered generation disagrees with its stored lock. Use `doctor` to identify the damaged generation. Close applications using old paths first. Running applications do not yet hold leases. `doctor` reports damaged registrations and interrupted work. Automatic repair is deferred.
+Run `decarabia gc --dry-run` to inspect logical bytes, then `decarabia gc` to reclaim unreachable objects. Close applications using old paths first. Running applications do not yet hold leases.
+
+Both GC modes stop before collection if a registered file index disagrees with its stored lock or a file in a current view is missing. The error identifies the affected generation for a missing view. Use `decarabia doctor` to check file contents and find interrupted work.
 
 If a pending collection still has a registered view in `trash`, `gc` stops and reports the generation. Preserve the store and inspect `doctor` before recovery. For a pending blob referenced by an installed generation, GC verifies the stored copy or restores a verified copy from trash if the original is missing. If verification fails or neither copy exists, GC stops and keeps the pending record. A download checkpoint alone can precede both copies, so GC checks an available copy but allows both to be absent. A dry run estimates unreachable data only.
 
@@ -192,11 +194,11 @@ On Linux, if `import` reports `NO_SPACE`, replace `STORE` with the store directo
 2. Run `decarabia verify PACKAGE` for each selected package that appears in the list. Replace `PACKAGE` with its ID, such as `demo/ja-asr`. Compare the reported generation ID with the one in the list. The previous generation can still pass verification.
 3. Read the output of `decarabia doctor` even if it exits with code 0. If the process stopped before registration, you may see `unregistered view` and `staging` for the same ID. These entries can remain after a retry and garbage collection.
 
-### Store recovery
+## Store recovery
 
 If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries.
 
-**Check a restored store before running `gc`.** If you combine a newer database with older files, `list` can show a generation whose view is missing. Running `gc` can then remove the last remaining view.
+**Check a restored store before running `gc`.** If you combine a newer database with older files, `list` can show a generation whose view is missing. Both GC modes preserve the older views in that case. A file can still be present with the wrong contents, so verify the restored store before collection.
 
 1. Close all applications using the store and preserve the affected directory. Choose a consistent backup in which the database and files reflect the same point in time. Restore the entire store to a separate location. Set `DECARABIA_HOME` to that location.
 2. Run `decarabia doctor` and read its output even if it exits with code 0. An older database paired with newer files can leave an `unregistered view` even when the registered packages pass verification.
@@ -205,6 +207,25 @@ If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `
 If you restore a registered view after an interrupted collection, restore the complete view directory. Before clearing its pending record, `gc` checks the stored lock, file index, and each view file’s size and SHA-256 digest. If a check fails, preserve the store and inspect `doctor` before retrying.
 
 `verify` compares the file index with the stored lock, checks the stored package and file license texts against their SHA-256 digests, and checks each registered view file and blob in the named package's generation. An old path may disappear after manual collection.
+
+### Repair a registered package
+
+If `verify` fails or `gc` reports a missing current view, stop other writers and back up the store. Check the diagnostics, then repair the affected generation. For example, after importing the offline demo, run these commands in the same shell.
+
+```sh
+decarabia doctor
+decarabia repair demo/ja-asr
+decarabia verify demo/ja-asr
+decarabia path demo/ja-asr
+```
+
+Repair uses the stored lock and checks the registration, manifest pins, license texts and required approvals. It works offline. It will not reconstruct a missing database, accept terms or download files. An active job, insufficient space or a storage error can stop repair with exit code 4.
+
+For each missing or damaged blob, repair looks for a local copy that matches the pinned size and SHA-256. It can use a previous view or a copy tracked by an interrupted collection. If a required digest is unavailable, repair reports `MISSING_OFFLINE` and the digest, keeps the registrations and exits with code 5. Recover from a consistent backup or import the original files into a new store.
+
+Repair moves damaged blobs to `trash/quarantine` for inspection, even when no replacement is available. `doctor` reports how many entries remain there. They still take up space after `gc`. Verify the repaired packages and keep a backup before removing any quarantined files yourself.
+
+If only a blob needed repair, the current paths stay the same. If a view file was missing or damaged, repair builds a separate generation for the entire lock. It switches registrations only after verification. Other projects keep their selection priority. Check the new paths and close applications using old ones before running `gc`.
 
 ### Recover a local project after a blob verification failure
 
@@ -231,7 +252,7 @@ This import registers the selected packages in the new store. Other projects and
 | --- | --- |
 | [`decarabia::hub`](src/hub.rs) | Search and inspect models with the optional hub feature. |
 | [`decarabia::offline::online`](src/offline/online.rs) | Run install or sync on a worker. Return false from the progress callback to cancel. |
-| [`decarabia::offline`](src/offline.rs) | Resolve a bundle, import a generation, list packages, locate a view, and verify its contents. |
+| [`decarabia::offline`](src/offline.rs) | Resolve a bundle, import a generation, list packages, locate a view, verify its contents, and repair a registered generation offline. |
 | [`decarabia::manifest`](src/manifest.rs) | Validate package and variant IDs, stable package versions, and individual relative file names. Look up files by role. |
 | [`decarabia::catalog`](src/catalog.rs) | Keep in-memory pins for manifest bytes and detect changes to the same package ID and version. Compute a catalog snapshot ID from relative paths and manifest hashes. |
 | [`decarabia::resolve`](src/resolve.rs) | Read [project requirements](src/resolve/project.rs) and hash the original TOML bytes. Select the highest release that meets the supplied constraints. Trace cycles and missing dependencies back to a requested root. |

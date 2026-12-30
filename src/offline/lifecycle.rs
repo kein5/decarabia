@@ -82,7 +82,7 @@ fn entries(root: &Path, path: &Path) -> Result<Vec<PathBuf>> {
         .map(|e| e.map(|e| e.path()))
         .collect::<std::io::Result<_>>()?)
 }
-fn valid_generation(s: &str) -> bool {
+pub(super) fn valid_generation(s: &str) -> bool {
     s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 pub fn doctor() -> Result<String> {
@@ -111,6 +111,10 @@ pub fn doctor() -> Result<String> {
         &db,
         "SELECT 'pending collection '||kind||' '||name FROM garbage",
     )?);
+    let retained = entries(&root, &root.join("trash/quarantine"))?.len();
+    if retained > 0 {
+        lines.push(format!("excluded from gc: trash/quarantine ({retained})"));
+    }
     let recorded = names(
         &db,
         "SELECT digest FROM files UNION SELECT digest FROM checkpoints WHERE digest IS NOT NULL",
@@ -135,6 +139,35 @@ pub fn doctor() -> Result<String> {
     Ok(lines.join("\n"))
 }
 
+pub(super) fn registrations_consistent(
+    db: &Connection,
+    generation: Option<&str>,
+) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT NOT EXISTS(
+           SELECT 1 FROM owners o
+           LEFT JOIN packages p USING(package,generation)
+           LEFT JOIN current c ON c.package=o.package
+           WHERE (?1 IS NULL OR o.generation=?1) AND (p.package IS NULL OR c.package IS NULL)
+         ) AND NOT EXISTS(
+           SELECT 1 FROM current c
+           WHERE (?1 IS NULL OR c.generation=?1) AND NOT EXISTS(
+             SELECT 1 FROM owners o WHERE o.package=c.package AND o.generation=c.generation
+           )
+         )",
+        [generation],
+        |r| r.get(0),
+    )
+}
+
+pub(super) fn active_job(db: &Connection) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','downloading','verifying','materializing'))",
+        [],
+        |r| r.get(0),
+    )
+}
+
 struct Item {
     kind: &'static str,
     name: String,
@@ -147,10 +180,19 @@ fn candidates(root: &Path, db: &Connection) -> Result<Vec<Item>> {
         db,
         "SELECT digest FROM files UNION SELECT digest FROM checkpoints WHERE digest IS NOT NULL UNION SELECT name FROM garbage WHERE kind='blob'",
     )?;
-    if db.query_row("SELECT EXISTS(SELECT 1 FROM owners o LEFT JOIN packages p USING(package,generation) WHERE p.package IS NULL) OR EXISTS(SELECT 1 FROM current c WHERE NOT EXISTS(SELECT 1 FROM owners o WHERE o.package=c.package AND o.generation=c.generation))",[],|r|r.get::<_,bool>(0))?{return Err("inconsistent references".into())}
-    if db.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','downloading','verifying','materializing'))",[],|r|r.get::<_,bool>(0))?{return Err("active job: postpone gc".into())}
+    if !registrations_consistent(db, None)? {
+        return Err("inconsistent references".into());
+    }
+    if active_job(db)? {
+        return Err("active job: postpone gc".into());
+    }
+    let current = names(db, "SELECT DISTINCT generation FROM current")?;
     for generation in names(db, "SELECT DISTINCT generation FROM owners")? {
-        registry::verify_file_index(db, &generation)?;
+        if current.contains(&generation) {
+            registry::require_current_view(root, db, &generation)?;
+        } else {
+            registry::verify_file_index(db, &generation)?;
+        }
     }
     for name in names(
         db,

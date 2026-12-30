@@ -12,6 +12,7 @@ const HELP: &str = "Usage: decarabia --help | --version
        decarabia tag add|remove PACKAGE TAG
        decarabia path PACKAGE
        decarabia verify PACKAGE
+       decarabia repair PACKAGE
        decarabia remove PACKAGE [--project OWNER]
        decarabia doctor
        decarabia gc [--dry-run]
@@ -105,6 +106,7 @@ fn run() -> Result<String, (u8, String)> {
             offline::tag(package, value, *op == "add").map(|_| String::new())
         }
         ["path", id] => offline::path(id),
+        ["repair", id] => return offline::repair(id),
         ["verify", id] => return offline::verify(id).map_err(|e| failure(e, 5)),
         _ => return Err(usage()),
     }

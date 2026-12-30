@@ -117,7 +117,11 @@ impl Sha256Digest {
         }
     }
 
-    fn copy_status(&self, size: NonZeroU64, opened: io::Result<impl Read>) -> CopyStatus {
+    pub(crate) fn copy_status(
+        &self,
+        size: NonZeroU64,
+        opened: io::Result<impl Read>,
+    ) -> CopyStatus {
         let reader = match opened {
             Ok(reader) => reader,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return CopyStatus::Missing,
