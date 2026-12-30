@@ -12,7 +12,7 @@ pub(super) struct Download<'a> {
     pub url: &'a str,
     pub size: NonZeroU64,
     pub expected: Option<&'a Sha256Digest>,
-    pub gated: bool,
+    pub requires_token: bool,
 }
 pub struct Progress<'a> {
     pub job: &'a str,
@@ -347,7 +347,7 @@ struct Headers {
     rate_limited: bool,
 }
 impl Headers {
-    fn parse(&mut self, line: &[u8]) {
+    fn parse(&mut self, line: &[u8], requires_token: bool) {
         if line.starts_with(b"HTTP/") {
             *self = Self::default();
             self.status = String::from_utf8_lossy(line)
@@ -378,7 +378,9 @@ impl Headers {
                 if (name == "X-RateLimit-Remaining" && v == "0") || name == "Retry-After" {
                     self.rate_limited = true;
                 }
-                self.limit.push_str(&format!(" {name} {v:?}"))
+                if !requires_token || v.parse::<u64>().is_ok() {
+                    self.limit.push_str(&format!(" {name} {v:?}"))
+                }
             }
         }
     }
@@ -445,17 +447,8 @@ fn receive_with(
                 headers.append(&format!("Range: bytes={offset}-"))?;
                 headers.append(&format!("If-Range: {}", std::str::from_utf8(if_range)?))?;
             }
-            if file.gated && http::host(&url)? == "huggingface.co" {
-                let token =
-                    std::env::var("HF_TOKEN").map_err(|_| "Hub approval and HF_TOKEN required")?;
-                if !token.starts_with("hf_")
-                    || !token
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                {
-                    return Err("invalid HF_TOKEN".into());
-                }
-                headers.append(&format!("Authorization: Bearer {token}"))?;
+            if file.requires_token && http::host(&url)? == "huggingface.co" {
+                headers.append(&http::hf_authorization()?)?;
             }
             easy.http_headers(headers)?;
             let response = RefCell::new(Headers::default());
@@ -465,7 +458,7 @@ fn receive_with(
             let completed = {
                 let mut t = easy.transfer();
                 t.header_function(|line| {
-                    response.borrow_mut().parse(line);
+                    response.borrow_mut().parse(line, file.requires_token);
                     true
                 })?;
                 t.write_function(|chunk| {
@@ -539,7 +532,7 @@ fn receive_with(
                 403 if r.rate_limited => {
                     return Err(format!("RATE_LIMITED 403{}", r.limit).into());
                 }
-                401 | 403 if file.gated => {
+                401 | 403 if file.requires_token => {
                     return Err("access denied: check Hub approval and HF_TOKEN".into());
                 }
                 401 | 403 => return Err(format!("access denied: HTTP {}", r.status).into()),
@@ -589,6 +582,15 @@ fn receive_with(
         }
         return Err("too many redirects".into());
     }
+}
+
+#[test]
+fn protected_download_does_not_echo_arbitrary_rate_headers() {
+    let mut response = Headers::default();
+    response.parse(b"RateLimit: hf_mock\r\n", true);
+    response.parse(b"Retry-After: 90\r\n", true);
+    assert!(response.rate_limited);
+    assert_eq!(response.limit, " Retry-After \"90\"");
 }
 
 #[test]
@@ -661,7 +663,7 @@ mod tests {
             url: "https://example.org/file",
             size: 6.try_into()?,
             expected: None,
-            gated: false,
+            requires_token: false,
         };
         let error = receive_with(
             &file,
@@ -711,7 +713,7 @@ mod tests {
             url: "https://huggingface.co/file",
             size: 6.try_into().unwrap(),
             expected: None,
-            gated: false,
+            requires_token: false,
         };
         receive_with(
             &f,
@@ -790,7 +792,7 @@ mod tests {
             url: "https://test.invalid/weights",
             size: 6.try_into()?,
             expected: Some(&digest),
-            gated: false,
+            requires_token: false,
         };
         let mut job = Job::begin_at(root.clone(), &digest, &[])?;
         job.queue(file.size.get())?;
@@ -851,7 +853,7 @@ mod tests {
             url: "https://test.invalid/weights",
             size: NonZeroU64::new(bytes.len() as u64).unwrap(),
             expected: Some(&digest),
-            gated: false,
+            requires_token: false,
         };
         let mut job = Job::begin_at(root.clone(), &digest, &[])?;
         job.queue(crate::capacity::RESERVE + file.size.get())?;
@@ -964,7 +966,7 @@ mod tests {
             url: "https://github.com/org/repo/releases/download/v1.0.0/model.onnx",
             size: 6.try_into().unwrap(),
             expected: None,
-            gated: false,
+            requires_token: false,
         };
         receive_with(
             &f,
@@ -1025,7 +1027,7 @@ fn concurrent_recovery_publishes_one_blob() {
                     url,
                     size,
                     expected: Some(&digest),
-                    gated: false,
+                    requires_token: false,
                 };
                 assert_eq!(job.fetch(&file, &mut |_| true).unwrap(), digest);
             });

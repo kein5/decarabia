@@ -35,9 +35,23 @@
 - `GET /api/models/{repo}?blobs=true` の sha を固定し、以後は `/api/models/{repo}/revision/{sha}?blobs=true` と `/{repo}/resolve/{sha}/{file}` を使う。要求と応答のコミットを照合する。パスは検証後、区切りごとに符号化する。欠落時に main へ戻らない。
 - [ゲート付き](https://huggingface.co/docs/hub/en/models-gated)の FLUX.1-dev は private が false、gated が auto。匿名で詳細は読めたが、固定した重みの HEAD は 401 GatedRepo だった。認証付きでの取得は[承認前後の試験結果](0.2.0-review.md#ゲート付きモデルの取得)を参照。
 - auto と manual は配布元の承認方式。権限不足なら承認・認証が必要と表示して止める。
-- [非公開のリポジトリ](https://huggingface.co/docs/hub/en/repositories-settings)と存在しないリポジトリは匿名の 401 や 404 だけで区別しない。非公開のリポジトリでの認証後の挙動は未確認。
+- [非公開のリポジトリ](https://huggingface.co/docs/hub/en/repositories-settings)と存在しないリポジトリは匿名の 401 や 404 だけで区別しない。
 
 種類を指定せずダウンロード数順で取った100件のうち12件、whisper 検索の先頭100件のうち9件で pipeline_tag が欠けていた。用途を絞って調べた別の17件では [Piper](https://huggingface.co/rhasspy/piper-voices) と [ControlNet](https://huggingface.co/lllyasviel/ControlNet-v1-1) が該当した。これらの標本から Hub 全体の割合は推定できない。
+
+## 非公開モデルを取得するには
+
+`HF_TOKEN` に読み取り権限のあるトークンを設定し、`info` または `install` にリポジトリ ID を指定する。検索は匿名のまま行う。
+
+最初の詳細取得は匿名で行う。トークンを使って同じ API に一度だけ再試行するのは 401、403、404 の場合に限る。
+
+認証後は `private=true` を確認する。モデルの配信先が別のホストに移った場合、そこにトークンは送らない。
+
+非公開モデルの取得案には `private=true` が付く。利用条件は不明として扱う。
+
+内容を確認し、取得する場合は `--accept` と `--accept-unknown` の両方に提示された値を指定する。出力や保存先にはリポジトリ ID が残るので、共有範囲に注意する。
+
+Linux で非公開の試験用リポジトリに合成データを置き、`install` と別の空ストアへの `sync` を確認した。どちらもファイルの SHA-256 が元の値と一致し、`verify` と `doctor` に成功した。
 
 ## schema_version = 1 への対応
 
