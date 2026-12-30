@@ -229,18 +229,7 @@ pub fn gc(dry: bool) -> Result<String> {
         let tx = registry::read_transaction(&root, &mut db)?;
         return Ok(summary(&candidates(&root, &tx)?));
     }
-    let dir = root.join("locks");
-    registry::directory(&root, &dir, true)?;
-    let path = dir.join("gc");
-    if path.try_exists()? {
-        registry::regular(&path)?;
-    }
-    let guard = fs::File::options()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path)?;
+    let guard = registry::open_lock(&root, "gc")?;
     guard.try_lock()?;
     let trash = root.join("trash");
     registry::directory(&root, &trash, true)?;

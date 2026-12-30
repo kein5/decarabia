@@ -54,6 +54,22 @@ fn create(root: &Path, path: &Path) -> Result<File> {
     Ok(File::create_new(path)?)
 }
 
+pub(super) fn open_lock(root: &Path, name: &str) -> Result<File> {
+    let dir = root.join("locks");
+    directory(root, &dir, true)?;
+    let path = dir.join(name);
+    match File::create_new(&path) {
+        Ok(file) => Ok(file),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            if !regular(&path)? {
+                return Err(format!("expected regular file: {}", path.display()).into());
+            }
+            Ok(File::options().read(true).write(true).open(path)?)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// An error opening or initializing the store, independent of the CLI operation.
 #[derive(Debug)]
 pub struct DatabaseError {

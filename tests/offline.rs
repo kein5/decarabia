@@ -800,6 +800,58 @@ fn gc_rejects_a_dangling_database_link() {
     }
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+#[cfg_attr(windows, ignore = "requires permission to create symbolic links")]
+fn gc_rejects_a_dangling_lock() {
+    let d = Demo::new("gc-dangling-lock");
+    let hash = d.resolve();
+    let old = d.import("a", &hash, 0);
+    d.import("a", &hash, 0);
+    let view = d.0.join("a/views").join(old);
+    let locks = d.0.join("a").join("locks");
+    fs::create_dir_all(&locks).unwrap();
+    let lock = locks.join("gc");
+    symlink("retired", &lock).unwrap();
+
+    let preview = d.run("a", &["gc", "--dry-run"], 0);
+    let error = d.run("a", &["gc"], 2);
+    assert!(error.contains(&lock.display().to_string()), "{error}");
+    assert_eq!(fs::read_link(&lock).unwrap(), Path::new("retired"));
+    assert!(!locks.join("retired").try_exists().unwrap());
+    assert!(view.is_dir());
+
+    fs::remove_file(&lock).unwrap();
+    assert_eq!(d.run("a", &["gc"], 0), preview);
+    assert!(!view.try_exists().unwrap());
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+}
+
+#[cfg(all(feature = "hub", any(unix, windows)))]
+#[test]
+#[cfg_attr(windows, ignore = "requires permission to create symbolic links")]
+fn sync_rejects_a_dangling_job_lock() {
+    let d = Demo::new("sync-dangling-lock");
+    let hash = d.resolve();
+    d.import("a", &hash, 0);
+    let before = d.run("a", &["path", "demo/ja-asr"], 0);
+    let locks = d.0.join("a").join("locks");
+    fs::create_dir_all(&locks).unwrap();
+    let lock = locks.join(&hash);
+    symlink("retired", &lock).unwrap();
+
+    let args = ["sync", "project", ".", "lock", "--accept", &hash];
+    let error = d.run("a", &args, 4);
+    assert!(error.contains(&lock.display().to_string()), "{error}");
+    assert_eq!(fs::read_link(&lock).unwrap(), Path::new("retired"));
+    assert!(!locks.join("retired").try_exists().unwrap());
+    assert_eq!(d.run("a", &["path", "demo/ja-asr"], 0), before);
+
+    fs::remove_file(lock).unwrap();
+    d.run("a", &args, 0);
+    d.run("a", &["verify", "demo/ja-asr"], 0);
+}
+
 const DATABASE_SIDECARS: [&str; 3] = ["db.sqlite3-shm", "db.sqlite3-wal", "db.sqlite3-journal"];
 
 #[test]
