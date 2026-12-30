@@ -1,0 +1,39 @@
+# Only the 2_Dense weights. gate-check identifies the transfer test.
+schema_version = 1
+
+[package]
+id = "example/embeddinggemma-300m"
+version = "1.0.0"
+tasks = ["sentence-similarity"]
+languages = []
+
+# This digest identifies Decarabia's unknown-terms notice.
+[license]
+expression = "LicenseRef-Unknown"
+url = "https://huggingface.co/google/embeddinggemma-300m/tree/57c266a740f537b4dc058e1b0cda161fd15afa75"
+text_sha256 = "0ec25234fc9fffecfe30d49067ff4e91de224c314ab68da128c837857e9b2a1b"
+requires_acceptance = true
+redistribution = "unknown"
+
+[[variants]]
+id = "selected"
+format = "safetensors"
+
+[variants.requirements]
+os = ["linux"]
+arch = ["x86_64"]
+runtime = "gate-check"
+runtime_version = "=1.0.0"
+
+[[variants.artifacts]]
+role = "weights"
+path = "2_Dense/model.safetensors"
+size = 9437272
+sha256 = "c327f2acb00149676ade24a75e11eb6ebbd367f9ee050267ba56829d2979f702"
+sha256_origin = "hub-api"
+
+[variants.artifacts.source]
+kind = "huggingface"
+repo = "google/embeddinggemma-300m"
+revision = "57c266a740f537b4dc058e1b0cda161fd15afa75"
+file = "2_Dense/model.safetensors"

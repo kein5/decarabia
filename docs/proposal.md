@@ -1,8 +1,8 @@
 # Decarabia — ローカルAIモデルの統合パッケージマネージャー
 
-> 来歴　2026-12-12 の初期草案（旧称 ModelHub）を、2026-12-13 の改称に合わせて編集した。以下は提案時の構想であり、初版の具体案は[設計書](design.md)を参照。
+> 来歴　2026-12-12 の初期草案（旧称 ModelHub）を、2026-12-13 の改称に合わせて編集した。[第7章](#7-パッケージマニフェスト-schema-v1)は現行の実装に合わせて確定した。ほかの章は提案時の構想を記す。初版の具体案は[設計書](design.md)を参照。
 
-- ステータス: RFC / 初期草案 v0.1
+- ステータス: 第7章は schema v1 として確定。ほかの章は RFC / 初期草案 v0.1
 - 作成日: 2026-12-12
 - プロジェクト名・CLI名: Decarabia / `decarabia`
 - ライセンス: MIT（ソフトウェア本体のみ。モデル・外部ライブラリの条件は別途適用）
@@ -150,69 +150,101 @@ flowchart TD
 
 MVP はライブラリと CLI のみでも動作し、デーモンの導入を強制しない。同一ストアを複数プロセスから扱う場合は OS のロックと SQLite トランザクションを組み合わせ、ストア状態の不変条件を維持する。
 
-## 7. パッケージマニフェスト RFC
+## 7. パッケージマニフェスト schema v1
 
-モデルを「パッケージ」、実際のファイルを「アーティファクト」、量子化や実行形式を「バリアント」として扱う。パッケージバージョンはカタログ上の SemVer であり、上流のリビジョンとは区別する。
+**schema v1 はこの章の項目で確定した。** カタログにはパッケージの版ごとに UTF-8 TOML ファイルを1つ置く。パッケージの版と配布元のリビジョンは別々に記録する。要求を記す `decarabia.toml` と解決結果を記す `decarabia.lock` は別の形式を使う。
 
-以下は架空の RVC パッケージの説明用例。`<...>` は実装時に有効な値に置き換える。正式な配布マニフェストではプレースホルダーを拒否する。
+[JSON Schema（Draft 2020-12）](../schemas/manifest-v1.schema.json) で TOML の解析後のデータを検査できる。原文の検査には [`ManifestPins::pin`](../src/catalog.rs) を使う。[開発手順](development.md#マニフェストの検査)に両方の試験方法を示す。
 
-```toml
-schema_version = 1
+### 7.1 テーブルとキー
 
-[package]
-id = "community/example-rvc"
-version = "1.0.0"
-description = "Example voice conversion package"
-tasks = ["voice-conversion"]
+[読み込み時](../src/catalog/schema.rs)に、表にないキーをどの階層でも拒否する。文字列には空白以外の文字が必要になる。文字列の配列は空でもよい。
 
-[license]
-expression = "LicenseRef-Upstream-Model-Terms"
-url = "https://example.org/terms"
-text_sha256 = "<64-hex>"
-requires_acceptance = true
-redistribution = "unknown"
+| 位置 | 必須のキー | 任意のキー |
+| --- | --- | --- |
+| ルート | `schema_version`（整数の `1`） `package` `license` `variants` | なし |
+| `[package]` | `id` `version` `tasks` | `languages` `hub_tags` |
+| `[license]` | `expression` `url` `text_sha256` `requires_acceptance` `redistribution` | なし |
+| `[[variants]]` | `id` `format` `requirements` `artifacts` | `precision` `dependencies` |
+| `[variants.requirements]` | `os` `arch` `runtime` `runtime_version` | `estimated_ram_mib` `estimated_vram_mib` |
+| `[[variants.artifacts]]` | `role` `path` `size` `sha256` `source` | `sha256_origin` `license` |
+| `[variants.artifacts.source]` | `kind` と取得元ごとのキー（7.2） | なし |
+| `[variants.artifacts.license]` | `[license]` と同じ5項目 | なし |
+| `[[variants.dependencies]]` | `role` `id` `version` `variant` | なし |
 
-[[variants]]
-id = "onnx-fp16"
-format = "onnx"
-precision = "fp16"
+`variants`、`artifacts`、`dependencies` はテーブルの配列。バリアントは1つ以上必要で、各バリアントに `role = "weights"` のファイルを1つ以上指定する。
 
-[variants.requirements]
-runtimes = ["onnxruntime"]
-# 推定値。実行可能性の保証ではない
-estimated_vram_mib = 2048
+同じ役割に複数のファイルを指定できる。分割した重みや ONNX の外部データは、必要な相対配置を保つように1ファイルずつ `path` を書く。
 
-[[variants.artifacts]]
-role = "weights"
-path = "model.onnx"
-size = 123456789
-sha256 = "<64-hex>"
+#### 値の型と書式
 
-[variants.artifacts.source]
-kind = "huggingface"
-repo = "example/example-rvc"
-revision = "<immutable-commit>"
-file = "model.onnx"
+- **識別子**　パッケージと依存先の `id` は `namespace/name` とする。各部分とバリアント名（`id`、依存先の `variant`）は `[a-z0-9][a-z0-9-]*` に一致する文字列を使う。
+- **版**　`package.version` は `1.2.0` のように整数3つをピリオドで区切った文字列で指定する。先頭の余分なゼロ、プレリリース、ビルド情報は認めない。
+- **用途と環境**　`tasks`、`languages`、`hub_tags` は文字列の配列で指定する。`os` と `arch` も同じ型を使う。メモリの見積もりは MiB 単位の0以上の整数で、動作を保証しない。
+- **形式と役割**　`format`、`precision` と各 `role` は文字列を使う。`runtime`、`runtime_version` と依存先の `version` も文字列で指定する。
+- **ファイル**　`size` はバイト単位の正の整数。`sha256` と `text_sha256` は小文字の16進数64桁の文字列。`sha256_origin` には `source-guaranteed`、`source-api`、`first-download` を指定できる。`source-api` の別名 `hub-api` も受け付ける。
+- **利用条件**　`expression` は文字列、`url` は HTTPS の URL、`requires_acceptance` は真偽値。`redistribution` は `allowed`、`denied`、`unknown` のいずれかにする。ファイルに個別の `license` があれば、パッケージの条件に加えて確認する。
 
-[[variants.dependencies]]
-id = "community/example-hubert"
-version = "^1.0"
-role = "feature-extractor"
+### 7.2 取得元とファイル名
 
-[[variants.dependencies]]
-id = "community/example-rmvpe"
-version = "^1.0"
-role = "pitch-estimator"
-```
+各ファイルに取得元を1つ指定する。取得元のキーはすべて文字列で、異なる種類のキーは混ぜられない。
 
-### 7.1 追加要件
+| `kind` | 必須の指定 |
+| --- | --- |
+| `https` | `url` にホストのある HTTPS URL を指定する。利用条件の URL と同様、ホストの前にユーザー名やパスワードを付けられない。 |
+| `huggingface` | `repo` は `名前` または `名前空間/名前`。`revision` は16進数40桁のコミット ID。`file` はリポジトリ内の相対パス。 |
+| `github-release` | `repo` は `所有者/名前`。`tag` にリリースのタグ、`asset` にディレクトリを含まないファイル名を指定する。 |
 
-- アーティファクトごとに SHA-256、サイズ、相対パス、役割、固定取得元を必須にする。個別ライセンスの指定も可能にする。
-- ONNX 外部データ、分割 GGUF、トークナイザー、設定を同じバリアントの複数アーティファクトとして管理する。分割ファイル名を維持する。
-- パッケージ ID は `namespace/name`。カタログごとの namespace の所有権・信頼設定を明確にする。
-- 同じ ID・バージョンを異なる内容で再発行しない。変更は新バージョンとして公開する。
-- 実行可能なインストールフック、シェルコマンド、任意コードはスキーマで許可しない。
-- JSON Schema 等の機械検証形式を提供する。署名対象は正規化後の曖昧な表現ではなく、取得したマニフェストの正確なバイト列とする。
+保存先の `path` と Hub の `file` には `/` 区切りの相対パスを使う。`asset` と同じ[ファイル名の規則](../src/manifest/relative_file.rs)を各要素に適用する。
+
+空の要素や `.` と `..` は使えない。逆斜線、Windows の予約名、末尾の点や空白なども拒否する。
+
+| 名前（英字の大小は問わない） | 形式名 | 拡張子 |
+| --- | --- | --- |
+| `pt` `pth` `ckpt` `pkl` `pickle` | 拒否 | どの形式を申告しても拒否 |
+| `bin` | 拒否 | `onnx`、`gguf`、`safetensors` の申告時のみ許可 |
+
+保存先と取得元の両方で[圧縮名も検査する](hub.md#マニフェストの形式申告とファイル名)。中身から形式を判別する機能はない。
+
+### 7.3 本体で確かめること
+
+JSON Schema はキーの過不足や値の書式を検査する。取り込みには元の TOML も必要になる。例えば JSON Schema で整数として扱える `1.0` を、TOML の整数欄に書くと本体は拒否する。
+
+#### 読み込みと固定
+
+- バリアントの `id` はパッケージ内で、依存先の `role` は親バリアント内で一意とする。保存先はバリアント内で大小文字や Unicode 正規化による衝突を認めない。ファイルと親ディレクトリの衝突も拒否する。
+- HTTPS URL 内の IPv6 アドレスの構文を検査する。取得元の URL では末尾のファイル名をパーセント表記から復号して拡張子を調べる。
+- 同じマニフェスト内で同じ `sha256` には同じ `size` を指定する。Hub の `repo`・`revision`・`file`、または GitHub Releases の `repo`・`tag`・`asset` が同じ組なら、`sha256` も一致させる。Hub のコミット ID と GitHub の `repo` は英字の大小を区別せず比較する。
+- 同じ索引に記録したパッケージ ID と版では、コメントや改行を含めて原文の SHA-256 が一致する必要がある。内容を変えるときは版を上げる。
+
+#### 依存解決と利用条件
+
+[解決時](../src/offline/plan.rs)には選んだバリアントについて次の検査を行う。
+
+- 依存先の版の条件を解釈し、依存の循環や欠落を調べる。`runtime_version` と依存先の `version` には `=1.0.0` や `^1.0` などの[比較式](../src/resolve.rs)を使う。
+- OS とアーキテクチャのほか、ランタイムの名前と版、形式を照合する。`os` または `arch` が空なら適合する環境はない。
+- `hub_tags` を指定した場合は、選んだファイルの Hub の `repo` と `revision` の組が1組に定まる必要がある。
+- 利用条件の本文を `text_sha256` と照合する。`LicenseRef-Unknown` には `requires_acceptance = true` と `redistribution = "unknown"` を求める。
+
+### 7.4 実際に取得したファイルの例
+
+各例は固定コミットから取得して照合した1ファイルを記載する。パッケージ ID と版はこのカタログの例に付けたもの。モデル全体の構成や推論の動作は確認していない。
+
+| マニフェスト | 対象ファイル | バイト数 |
+| --- | --- | ---: |
+| [google/embeddinggemma-300m](../examples/manifests/embeddinggemma-300m.toml) | `2_Dense/model.safetensors` | 9,437,272 |
+| [black-forest-labs/FLUX.1-dev](../examples/manifests/flux-1-dev.toml) | `vae/diffusion_pytorch_model.safetensors` | 167,666,902 |
+| [onnx-community/silero-vad](../examples/manifests/silero-vad.toml) | `onnx/model_int8.onnx` | 639,383 |
+
+最初の2件の `gate-check` は転送試験で使ったランタイム名。条件本文を確認できなかったため、`text_sha256` には [Decarabia の注意文](../src/draft.rs)のハッシュを記録した。配布元の条件はモデルのページで別途確認する。
+
+Silero VAD の例は固定コミットの `LICENSE` 本文を使う。依存先の書き方は[合成データの例](../tests/fixtures/demo/catalog/ja-asr.toml)を参照。
+
+### 7.5 v1 の範囲外
+
+- 旧草案の `package.description` と `variants.requirements.runtimes` は未知のキーとして拒否する。ランタイムは `runtime` と `runtime_version` で1つ指定する。依存先の `variant` は省略できない。
+- 名前空間の所有者や信頼設定の宣言、署名とその検証、分割ファイル名や外部データ参照の自動検証は含めない。原文のハッシュだけで配布者の身元を確認することはできない。
+- インストールフック、シェルコマンド、任意コードを実行するためのキーは設けない。
 
 ## 8. 依存解決と Lockfile
 

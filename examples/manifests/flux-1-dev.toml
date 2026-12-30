@@ -1,0 +1,39 @@
+# Only the VAE weights. gate-check identifies the transfer test.
+schema_version = 1
+
+[package]
+id = "example/flux-1-dev"
+version = "1.0.0"
+tasks = ["text-to-image"]
+languages = ["en"]
+
+# This digest identifies Decarabia's unknown-terms notice.
+[license]
+expression = "LicenseRef-Unknown"
+url = "https://huggingface.co/black-forest-labs/FLUX.1-dev/tree/45d95c497444bbaebe766e1528792fc9158c0c3a"
+text_sha256 = "0ec25234fc9fffecfe30d49067ff4e91de224c314ab68da128c837857e9b2a1b"
+requires_acceptance = true
+redistribution = "unknown"
+
+[[variants]]
+id = "selected"
+format = "safetensors"
+
+[variants.requirements]
+os = ["linux"]
+arch = ["x86_64"]
+runtime = "gate-check"
+runtime_version = "=1.0.0"
+
+[[variants.artifacts]]
+role = "weights"
+path = "vae/diffusion_pytorch_model.safetensors"
+size = 167666902
+sha256 = "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3"
+sha256_origin = "hub-api"
+
+[variants.artifacts.source]
+kind = "huggingface"
+repo = "black-forest-labs/FLUX.1-dev"
+revision = "45d95c497444bbaebe766e1528792fc9158c0c3a"
+file = "vae/diffusion_pytorch_model.safetensors"

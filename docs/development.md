@@ -63,6 +63,22 @@ mise run check:repo
 
 コミット時にも検査する場合は、既存のフックを確認してからクローンごとに一度 `mise run setup:hooks` を実行する。コミット時は mise のツールを PATH に通す。gitleaks はステージ済みの内容を、actionlint と ShellCheck は対象ファイルの作業ツリー上の内容を読む。
 
+### マニフェストの検査
+
+[パッケージマニフェスト v1](proposal.md#7-パッケージマニフェスト-schema-v1) は、リポジトリ直下で次のように確認する。Linux では Python 3.11 以上と `venv` を使う。検査用のパッケージを入れた後は、両方の試験をモデルやアカウントなしで実行できる。
+
+```sh
+python3 -m venv target/manifest-schema
+python=target/manifest-schema/bin/python
+"$python" -m pip install --only-binary=:all: -r tests/requirements-schema.txt
+"$python" tests/test_manifest_schema.py -v
+cargo test --locked --test catalog_examples
+```
+
+[Python の試験](../tests/test_manifest_schema.py)は JSON Schema 自体と、[実モデルの例](../examples/manifests/)と[デモ](../tests/fixtures/demo/catalog/)の TOML を検査する。必須キーを欠く例や、旧草案のキーを加えた例が通ると失敗する。
+
+[Rust の試験](../tests/catalog_examples.rs)は実モデルの例を同じ `ManifestPins` に登録し、リポジトリ、コミット、ファイル名、サイズ、SHA-256 を取得時の記録と照合する。どちらの試験もモデルをダウンロードせず、利用条件への同意を記録しない。
+
 ### 旧ストアを退避して復元を試す
 
 1. ストアを使う全プロセスを終了し、再起動しないようにする。旧版の実行ファイルとプロジェクトの lock を確保する。旧版で登録内容と各パッケージの検証結果を記録する。
