@@ -695,6 +695,34 @@ fn database_failure_is_a_store_error_for_every_reader() {
 }
 
 #[test]
+fn gc_rejects_an_unsupported_store_version_without_changes() {
+    let d = Demo::new("gc-version");
+    let hash = d.resolve();
+    let old = d.import("a", &hash, 0);
+    let current = d.import("a", &hash, 0);
+    assert_ne!(old, current);
+
+    let home = d.0.join("a");
+    let path = store::database_path(&home);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("PRAGMA user_version = 42").unwrap();
+    drop(db);
+    let before = fs::read(&path).unwrap();
+
+    for args in [&["gc"][..], &["gc", "--dry-run"]] {
+        let error = d.run("a", args, 4);
+        assert!(error.contains(&path.display().to_string()), "{error}");
+        assert!(
+            error.contains("unsupported store database version 42"),
+            "{error}"
+        );
+        assert!(fs::read(&path).unwrap() == before, "database changed");
+        assert!(home.join("views").join(&old).is_dir());
+        assert!(home.join("views").join(&current).is_dir());
+    }
+}
+
+#[test]
 fn gc_preview_reports_an_unreadable_database_without_changing_it() {
     let d = Demo::new("gc-database");
     let home = d.0.join("a");
