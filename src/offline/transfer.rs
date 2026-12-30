@@ -22,18 +22,7 @@ pub struct Progress<'a> {
 pub type Observer<'a> = dyn FnMut(Progress<'_>) -> bool + 'a;
 
 pub(super) fn lock(root: &Path, name: &str) -> Result<File> {
-    let dir = root.join("locks");
-    registry::directory(root, &dir, true)?;
-    let path = dir.join(name);
-    if path.try_exists()? {
-        registry::regular(&path)?;
-    }
-    let file = File::options()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path)?;
+    let file = registry::open_lock(root, name)?;
     file.lock()?;
     Ok(file)
 }
