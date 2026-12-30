@@ -317,18 +317,32 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
     if blob.try_exists()? {
         check(root, &blob, file)?;
     } else {
-        let part = job.join(format!("{}.part", file.digest));
-        let mut staging = create(root, &part)?;
         let input = source.join(&file.import_dir).join(file.path.to_string());
-        let source_file = open(source, &input).map_err(|e| format!("{}: {e}", input.display()))?;
-        if !store::stage_import(source_file, &mut staging, file.size, &file.digest)? {
-            return Err(Box::new(Mismatch(input)));
-        }
-        drop(staging);
-
+        let part = stage_blob(root, job, source, &input, file)?;
         fs::rename(part, &blob)?;
         sync_directory(blob.parent().unwrap())?;
     }
+    copy_view_file(root, job, file)
+}
+
+fn stage_blob(
+    root: &Path,
+    job: &Path,
+    source: &Path,
+    input: &Path,
+    file: &Artifact,
+) -> Result<PathBuf> {
+    let part = job.join(format!("{}.part", file.digest));
+    let mut staging = create(root, &part)?;
+    let source_file = open(source, input).map_err(|e| format!("{}: {e}", input.display()))?;
+    if !store::stage_import(source_file, &mut staging, file.size, &file.digest)? {
+        return Err(Box::new(Mismatch(input.to_owned())));
+    }
+    Ok(part)
+}
+
+fn copy_view_file(root: &Path, job: &Path, file: &Artifact) -> Result<()> {
+    let blob = store::blob_path(root, &file.digest);
     let dest = job
         .join("view")
         .join(file.package.to_string())
@@ -337,6 +351,32 @@ fn materialize(root: &Path, job: &Path, source: &Path, file: &Artifact) -> Resul
     if !clone::copy(open(root, &blob)?, &mut copy, file)? {
         return Err(Box::new(Mismatch(dest)));
     }
+    Ok(())
+}
+
+fn publish_view(root: &Path, job: &Path, generation: &str, files: &[Artifact]) -> Result<()> {
+    // Flush the nested directory entries as well as the file contents.
+    let mut dirs = std::collections::BTreeSet::new();
+    for file in files {
+        let dest = job
+            .join("view")
+            .join(file.package.to_string())
+            .join(file.path.to_string());
+        dirs.extend(
+            dest.ancestors()
+                .skip(1)
+                .take_while(|p| *p != job)
+                .map(Path::to_owned),
+        );
+    }
+    for dir in dirs.iter().rev() {
+        sync_directory(dir)?;
+    }
+    let views = root.join("views");
+    directory(root, &views, true)?;
+    fs::rename(job.join("view"), views.join(generation))?;
+    sync_directory(&views)?;
+    sync_directory(root)?;
     Ok(())
 }
 
@@ -483,28 +523,7 @@ pub(super) fn publish_at(root: PathBuf, plan: &Plan, source: &Path) -> Result<St
                 ],
             )?;
         }
-        // Flush the nested directory entries as well as the file contents.
-        let mut dirs = std::collections::BTreeSet::new();
-        for file in &plan.files {
-            let dest = job
-                .join("view")
-                .join(file.package.to_string())
-                .join(file.path.to_string());
-            dirs.extend(
-                dest.ancestors()
-                    .skip(1)
-                    .take_while(|p| *p != job)
-                    .map(Path::to_owned),
-            );
-        }
-        for dir in dirs.iter().rev() {
-            sync_directory(dir)?;
-        }
-        let views = root.join("views");
-        directory(&root, &views, true)?;
-        fs::rename(job.join("view"), views.join(&generation))?;
-        sync_directory(&views)?;
-        sync_directory(&root)?;
+        publish_view(&root, &job, &generation, &plan.files)?;
         let accepted = plan.required().first().map(|key| &key.user);
         tx.execute(
             "INSERT INTO generations VALUES(?,?,?,?,unixepoch())",
