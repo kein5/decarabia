@@ -1,4 +1,8 @@
 use decarabia::{integrity::Sha256Digest, store};
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file as symlink;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -774,6 +778,28 @@ fn gc_preview_rejects_a_link_to_a_valid_database() {
     );
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+#[cfg_attr(windows, ignore = "requires permission to create symbolic links")]
+fn gc_rejects_a_dangling_database_link() {
+    let d = Demo::new("gc-dangling-db");
+    let home = d.0.join("a");
+    fs::create_dir(&home).unwrap();
+    let link = store::database_path(&home);
+    for args in [&["gc", "--dry-run"][..], &["gc"]] {
+        assert_eq!(d.run("a", args, 2), "no store database");
+    }
+
+    let target = Path::new("..").join("missing");
+    symlink(&target, &link).unwrap();
+    for args in [&["gc", "--dry-run"][..], &["gc"], &["list"]] {
+        let error = d.run("a", args, 4);
+        assert!(error.contains(&link.display().to_string()), "{error}");
+        assert_eq!(fs::read_link(&link).unwrap(), target);
+        assert!(!d.0.join("missing").try_exists().unwrap());
+    }
+}
+
 const DATABASE_SIDECARS: [&str; 3] = ["db.sqlite3-shm", "db.sqlite3-wal", "db.sqlite3-journal"];
 
 #[test]
@@ -806,11 +832,6 @@ fn gc_preview_rejects_invalid_database_sidecars() {
 #[test]
 #[cfg_attr(windows, ignore = "requires permission to create symbolic links")]
 fn gc_preview_rejects_linked_database_sidecars() {
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
-    #[cfg(windows)]
-    use std::os::windows::fs::symlink_file as symlink;
-
     let d = Demo::new("gc-sidecar-links");
     d.run("a", &["list"], 0);
     let outside = d.0.join("outside");
