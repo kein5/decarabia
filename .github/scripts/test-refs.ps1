@@ -34,8 +34,12 @@ try {
     if ($LASTEXITCODE) { throw "clone probe failed ($LASTEXITCODE)" }
     cargo test --locked --test offline
     if ($LASTEXITCODE) { throw "offline tests failed ($LASTEXITCODE)" }
-    cargo test --locked --test offline -- --ignored --exact gc_preview_rejects_linked_database_sidecars
-    if ($LASTEXITCODE) { throw "sidecar link test failed ($LASTEXITCODE)" }
+    $linkTests = @(
+        'gc_rejects_a_dangling_database_link'
+        'gc_preview_rejects_linked_database_sidecars'
+    )
+    cargo test --locked --test offline -- --ignored --exact @linkTests
+    if ($LASTEXITCODE) { throw "database link tests failed ($LASTEXITCODE)" }
     cargo test --locked --features hub --lib offline::transfer:: -- --nocapture
     if ($LASTEXITCODE) { throw "transfer recovery failed ($LASTEXITCODE)" }
     $completed = $true
