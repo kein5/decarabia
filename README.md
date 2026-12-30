@@ -24,7 +24,7 @@
 </p>
 
 > [!IMPORTANT]
-> The released 0.1.0 CLI works offline. The following commands describe development builds. The next Linux and Windows distributions enable `hub`. Linux requires the system libcurl.so.4 and a CA certificate bundle for HTTPS. Source builds still need `--features hub` for online commands.
+> The 0.1.0 CLI works offline. The Linux and Windows archives for 0.2.0 include `hub`. Linux requires the system libcurl.so.4 and a CA certificate bundle for HTTPS. Source builds still need `--features hub` for online commands.
 
 Copy a speech recognition model's weights to another PC and you may find that a dictionary is missing or a configuration file belongs to a different version.
 
@@ -80,7 +80,7 @@ sha256sum "$("$bin" path local/silero-vad)/onnx/model_int8.onnx"
 
 ### Windows x86-64 acceptance procedure
 
-The NTFS recheck passed on `ebae79f` in [#128](https://github.com/kein5/decarabia/pull/128). On ReFS, [CI verified transfer recovery](docs/0.2.0-review.md) with synthetic data on a virtual disk. The real-model check on physical Windows hardware is still pending for ReFS. Use PowerShell from the repository root in a new session.
+The NTFS recheck passed on `ebae79f` in [#128](https://github.com/kein5/decarabia/pull/128). The [ReFS checks](docs/0.2.0-review.md#実機と仮想ディスクでの転送) covered a real model transfer on physical Windows hardware and synthetic data on a virtual disk in CI. Use PowerShell from the repository root in a new session.
 
 ```powershell
 cargo build --locked --features hub
