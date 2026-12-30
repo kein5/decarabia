@@ -746,6 +746,64 @@ fn gc_preview_rejects_a_link_to_a_valid_database() {
     );
 }
 
+const DATABASE_SIDECARS: [&str; 3] = ["db.sqlite3-shm", "db.sqlite3-wal", "db.sqlite3-journal"];
+
+#[test]
+fn gc_preview_rejects_invalid_database_sidecars() {
+    let d = Demo::new("gc-sidecars");
+    d.run("a", &["list"], 0);
+    let home = d.0.join("a");
+    let db = store::database_path(&home);
+    let before = fs::read(&db).unwrap();
+
+    for name in DATABASE_SIDECARS {
+        let path = home.join(name);
+        fs::create_dir(&path).unwrap();
+        for args in [&["gc", "--dry-run"][..], &["gc"]] {
+            let error = d.run("a", args, 4);
+            assert!(error.contains(&path.display().to_string()), "{error}");
+        }
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, b"").unwrap();
+        d.run("a", &["gc", "--dry-run"], 0);
+        fs::remove_file(path).unwrap();
+    }
+    assert!(
+        fs::read(db).unwrap() == before,
+        "preview changed the database"
+    );
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+#[cfg_attr(windows, ignore = "requires permission to create symbolic links")]
+fn gc_preview_rejects_linked_database_sidecars() {
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
+
+    let d = Demo::new("gc-sidecar-links");
+    d.run("a", &["list"], 0);
+    let outside = d.0.join("outside");
+    fs::write(&outside, b"untouched").unwrap();
+    for name in DATABASE_SIDECARS {
+        let link = d.0.join("a").join(name);
+        for target in ["missing", "outside"] {
+            let target = Path::new("..").join(target);
+            symlink(&target, &link).unwrap();
+            for args in [&["gc", "--dry-run"][..], &["gc"]] {
+                let error = d.run("a", args, 4);
+                assert!(error.contains(&link.display().to_string()), "{error}");
+            }
+            assert_eq!(fs::read_link(&link).unwrap(), target);
+            fs::remove_file(&link).unwrap();
+        }
+    }
+    assert!(!d.0.join("missing").try_exists().unwrap());
+    assert_eq!(fs::read(outside).unwrap(), b"untouched");
+}
+
 #[cfg(windows)]
 #[test]
 fn gc_preview_reports_a_windows_sharing_violation() {
