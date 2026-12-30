@@ -43,8 +43,12 @@ try {
     if ($LASTEXITCODE) { throw "GC link tests failed ($LASTEXITCODE)" }
     cargo test --locked --features hub --test offline -- --ignored --exact sync_rejects_a_dangling_job_lock
     if ($LASTEXITCODE) { throw "sync lock test failed ($LASTEXITCODE)" }
-    cargo test --locked --features hub --lib offline::transfer:: -- --nocapture
+    cargo test --locked --features hub --lib offline::transfer:: -- --nocapture --format pretty --color never |
+        Tee-Object -Variable transferOutput
     if ($LASTEXITCODE) { throw "transfer recovery failed ($LASTEXITCODE)" }
+    if (-not ($transferOutput -cmatch '^test result: ok\. [1-9][0-9]* passed;')) {
+        throw 'Expected at least one passing transfer recovery test'
+    }
     $partialLinkTest = 'offline::transfer::tests::resume_rejects_a_dangling_partial_link'
     cargo test --locked --features hub --lib -- --ignored --exact $partialLinkTest --format pretty --color never |
         Tee-Object -Variable partialLinkOutput
