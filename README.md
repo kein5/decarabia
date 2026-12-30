@@ -176,6 +176,8 @@ decarabia verify demo/ja-asr
 
 Expect two packages in the same generation and three verified files. To reproduce the setup on another PC with the same target, copy the project, lock, and demo directory unchanged. Run the import there with your own approval. Use a private local store on one filesystem.
 
+The [v1 package manifest](docs/proposal.md#7-パッケージマニフェスト-schema-v1) describes one release. See the [examples from real Hub downloads](examples/manifests/) and the [JSON Schema](schemas/manifest-v1.schema.json) for parsed TOML. Each example covers a single file. The catalog also checks the original TOML bytes and consistency across entries.
+
 For your own bundle, put one manifest per release in `catalog/NAME.toml`. Put the package license in `terms/NAME.txt` or `terms/SHA256.txt`. File licenses use `terms/SHA256.txt`. Put each artifact under `SOURCE/NAME/` at its manifest path. The lock includes the whole catalog snapshot. Use a new lock filename when inputs change.
 
 A successful `import` records the SHA-256 of each selected manifest by package ID and version. The store keeps these hashes after `remove` and `gc`. If `import` reports `manifest changed`, restore the original manifest byte for byte, including line endings. For an intentional change, use a new package version and review the new lock.

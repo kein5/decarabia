@@ -25,3 +25,9 @@ jobs:
           version: 2026.11.14
           install_args: actionlint shellcheck gitleaks osv-scanner hk
       - run: mise run check:repo
+      - name: Validate the package manifests against schema v1
+        run: |
+          python3 -m venv "$RUNNER_TEMP/manifest-schema"
+          python="$RUNNER_TEMP/manifest-schema/bin/python"
+          "$python" -m pip install --only-binary=:all: -r tests/requirements-schema.txt
+          "$python" tests/test_manifest_schema.py -v

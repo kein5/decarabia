@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Decarabia package manifest v1",
+  "description": "Validate the data parsed from one UTF-8 TOML package manifest. Use ManifestPins on the original bytes for the complete catalog checks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "package", "license", "variants"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "package": {"$ref": "#/$defs/package"},
+    "license": {"$ref": "#/$defs/license"},
+    "variants": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/variant"}
+    }
+  },
+  "$defs": {
+    "package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "tasks"],
+      "properties": {
+        "id": {"$ref": "#/$defs/packageId"},
+        "version": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){2}$",
+          "not": {"pattern": "\\n"}
+        },
+        "tasks": {"$ref": "#/$defs/strings"},
+        "languages": {"$ref": "#/$defs/strings"},
+        "hub_tags": {"$ref": "#/$defs/strings"}
+      }
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "expression",
+        "url",
+        "text_sha256",
+        "requires_acceptance",
+        "redistribution"
+      ],
+      "properties": {
+        "expression": {"$ref": "#/$defs/text"},
+        "url": {"$ref": "#/$defs/httpsUrl"},
+        "text_sha256": {"$ref": "#/$defs/sha256"},
+        "requires_acceptance": {"type": "boolean"},
+        "redistribution": {"enum": ["allowed", "denied", "unknown"]}
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "format", "requirements", "artifacts"],
+      "properties": {
+        "id": {"$ref": "#/$defs/variantId"},
+        "format": {
+          "$comment": "Reject pkl, pickle, pt, pth, ckpt and bin after stripping compression suffixes as in src/catalog/pickle.rs.",
+          "type": "string",
+          "$ref": "#/$defs/text",
+          "not": {"pattern": "^[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*\\.?(?:(?:[pP][kK][lL]|[pP][iI][cC][kK][lL][eE]|[pP][tT]|[pP][tT][hH]|[cC][kK][pP][tT])|[bB][iI][nN])(?:\\.(?:[tT][aA][rR]|[tT][gG][zZ]|[tT][bB][zZ]2|[tT][xX][zZ]|[tT][zZ][sS][tT]|[zZ][iI][pP]|[gG][zZ]|[bB][zZ]2|[xX][zZ]|[zZ][sS][tT]|[zZ]|[lL][zZ][mM][aA]|[lL][zZ]4))*[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"}
+        },
+        "precision": {"$ref": "#/$defs/text"},
+        "requirements": {"$ref": "#/$defs/requirements"},
+        "artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/artifact"},
+          "contains": {
+            "type": "object",
+            "required": ["role"],
+            "properties": {"role": {"const": "weights"}}
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/dependency"},
+          "uniqueItems": true
+        }
+      },
+      "$comment": "Only ONNX, GGUF and SafeTensors variants may refer to .bin files.",
+      "if": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "pattern": "^[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[oO][nN][nN][xX]|[gG][gG][uU][fF]|[sS][aA][fF][eE][tT][eE][nN][sS][oO][rR][sS])[\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"
+          }
+        }
+      },
+      "else": {
+        "properties": {"artifacts": {"type": "array", "items": {"$ref": "#/$defs/excludeBin"}}}
+      }
+    },
+    "requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch", "runtime", "runtime_version"],
+      "properties": {
+        "os": {"$ref": "#/$defs/strings"},
+        "arch": {"$ref": "#/$defs/strings"},
+        "runtime": {"$ref": "#/$defs/text"},
+        "runtime_version": {"$ref": "#/$defs/text"},
+        "estimated_ram_mib": {"$ref": "#/$defs/mib"},
+        "estimated_vram_mib": {"$ref": "#/$defs/mib"}
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "id", "version", "variant"],
+      "properties": {
+        "role": {"$ref": "#/$defs/text"},
+        "id": {"$ref": "#/$defs/packageId"},
+        "version": {"$ref": "#/$defs/text"},
+        "variant": {"$ref": "#/$defs/variantId"}
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "path", "size", "sha256", "source"],
+      "properties": {
+        "role": {"$ref": "#/$defs/text"},
+        "path": {"$ref": "#/$defs/relativeFile"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "sha256_origin": {
+          "enum": ["source-guaranteed", "source-api", "hub-api", "first-download"]
+        },
+        "source": {
+          "oneOf": [
+            {"$ref": "#/$defs/https"},
+            {"$ref": "#/$defs/huggingface"},
+            {"$ref": "#/$defs/githubRelease"}
+          ]
+        },
+        "license": {"$ref": "#/$defs/license"}
+      }
+    },
+    "https": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "url"],
+      "properties": {
+        "kind": {"const": "https"},
+        "url": {"allOf": [{"$ref": "#/$defs/httpsUrl"}, {"$ref": "#/$defs/noPickle"}]}
+      }
+    },
+    "huggingface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "repo", "revision", "file"],
+      "properties": {
+        "kind": {"const": "huggingface"},
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,95}(?:/[A-Za-z0-9_][A-Za-z0-9_.-]{0,95})?$",
+          "not": {"pattern": "--|\\.\\.|[.-](?:/|$)|\\.git$|\\n"}
+        },
+        "revision": {"type": "string", "pattern": "^[0-9A-Fa-f]{40}$", "maxLength": 40},
+        "file": {"$ref": "#/$defs/relativeFile"}
+      }
+    },
+    "githubRelease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "repo", "tag", "asset"],
+      "properties": {
+        "kind": {"const": "github-release"},
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "not": {"pattern": "^[^/]*--|-/|/\\.{1,2}$|\\.git$|\\n"}
+        },
+        "tag": {
+          "type": "string",
+          "pattern": "^[!-~]{1,255}$",
+          "not": {"pattern": "^/|/$|//|\\.\\.|[?#\\\\\\n]"}
+        },
+        "asset": {
+          "type": "string",
+          "$ref": "#/$defs/relativeFile",
+          "not": {"pattern": "/"}
+        }
+      }
+    },
+    "packageId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$",
+      "not": {"pattern": "\\n"}
+    },
+    "variantId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "not": {"pattern": "\\n"}
+    },
+    "text": {
+      "$comment": "Use the Unicode White_Space set for nonblank text, format trimming and path endings to match Rust across regex engines.",
+      "type": "string",
+      "pattern": "[^\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]"
+    },
+    "strings": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "maxLength": 64},
+    "mib": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+    "httpsUrl": {
+      "$comment": "The catalog parser also checks bracketed IPv6 literals.",
+      "type": "string",
+      "pattern": "^[hH][tT][tT][pP][sS]://(?:[^:/?#@\\[\\]]+|\\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\\])(?::0*(?:[0-9]{0,4}|[0-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(?:[/?#]|$)",
+      "not": {"pattern": "[\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\\\]"}
+    },
+    "relativeFile": {
+      "type": "string",
+      "minLength": 1,
+      "$comment": "Reject empty and dot components, non-portable characters and Windows device names.",
+      "not": {
+        "anyOf": [
+          {"pattern": "^/|/$|//|[.\\u0009-\\u000D\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000](?:/|$)"},
+          {"pattern": "[\\u0000-\\u001F\\\\:<>\"|?*]"},
+          {"pattern": "(?:^|/)(?:(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][nN][iI][nN]\\$|[cC][oO][nN][oO][uU][tT]\\$)|(?:[cC][oO][mM]|[lL][pP][tT])[1-9¹²³]) *(?:\\.|/|$)"}
+        ]
+      },
+      "allOf": [{"$ref": "#/$defs/noPickle"}]
+    },
+    "noPickle": {
+      "type": "string",
+      "$comment": "Match literal path suffixes before query or fragment, including archive suffixes. The catalog parser also percent-decodes the final HTTPS path segment.",
+      "not": {"pattern": "^(?:[^:?#]*|[^:?#]+://[^/?#]+/[^?#]*)\\.(?:[pP][kK][lL]|[pP][iI][cC][kK][lL][eE]|[pP][tT]|[pP][tT][hH]|[cC][kK][pP][tT])(?:\\.(?:[tT][aA][rR]|[tT][gG][zZ]|[tT][bB][zZ]2|[tT][xX][zZ]|[tT][zZ][sS][tT]|[zZ][iI][pP]|[gG][zZ]|[bB][zZ]2|[xX][zZ]|[zZ][sS][tT]|[zZ]|[lL][zZ][mM][aA]|[lL][zZ]4))*(?:[?#]|$)"}
+    },
+    "excludeBin": {
+      "type": "object",
+      "properties": {
+        "path": {"$ref": "#/$defs/noBin"},
+        "source": {
+          "type": "object",
+          "properties": {
+            "file": {"$ref": "#/$defs/noBin"},
+            "asset": {"$ref": "#/$defs/noBin"},
+            "url": {"$ref": "#/$defs/noBin"}
+          }
+        }
+      }
+    },
+    "noBin": {
+      "type": "string",
+      "not": {"pattern": "^(?:[^:?#]*|[^:?#]+://[^/?#]+/[^?#]*)\\.[bB][iI][nN](?:\\.(?:[tT][aA][rR]|[tT][gG][zZ]|[tT][bB][zZ]2|[tT][xX][zZ]|[tT][zZ][sS][tT]|[zZ][iI][pP]|[gG][zZ]|[bB][zZ]2|[xX][zZ]|[zZ][sS][tT]|[zZ]|[lL][zZ][mM][aA]|[lL][zZ]4))*(?:[?#]|$)"}
+    }
+  }
+}

@@ -1,0 +1,37 @@
+schema_version = 1
+
+[package]
+id = "example/silero-vad"
+version = "1.0.0"
+tasks = ["voice-activity-detection"]
+hub_tags = ["voice-activity-detection", "onnx", "license:mit", "region:us"]
+
+[license]
+expression = "MIT"
+url = "https://huggingface.co/onnx-community/silero-vad/raw/e71cae966052b992a7eca6b17738916ce0eca4ec/LICENSE"
+text_sha256 = "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
+requires_acceptance = true
+redistribution = "unknown"
+
+[[variants]]
+id = "selected"
+format = "onnx"
+
+[variants.requirements]
+os = ["linux"]
+arch = ["x86_64"]
+runtime = "onnxruntime"
+runtime_version = "=1.18.0"
+
+[[variants.artifacts]]
+role = "weights"
+path = "onnx/model_int8.onnx"
+size = 639383
+sha256 = "90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776"
+sha256_origin = "hub-api"
+
+[variants.artifacts.source]
+kind = "huggingface"
+repo = "onnx-community/silero-vad"
+revision = "e71cae966052b992a7eca6b17738916ce0eca4ec"
+file = "onnx/model_int8.onnx"

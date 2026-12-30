@@ -7,3 +7,5 @@
 /COPYING.MinGW-w64-runtime.txt text eol=lf
 /LINUX-RUNTIME-NOTICES.txt text eol=lf
 /tests/fixtures/v0.1.0-linux-x86_64.lock -text
+# Preserve the original bytes pinned for each example release.
+/examples/manifests/*.toml text eol=lf
