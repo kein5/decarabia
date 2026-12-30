@@ -173,7 +173,7 @@ impl std::fmt::Display for Mismatch {
 }
 impl Error for Mismatch {}
 
-pub use registry::{DatabaseError, list, path, verify};
+pub use registry::{DatabaseError, list, path, repair, verify};
 
 #[cfg(feature = "hub")]
 pub mod online;

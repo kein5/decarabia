@@ -1,3 +1,6 @@
+mod recovery;
+pub use recovery::repair;
+
 use super::*;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use std::{
@@ -354,6 +357,14 @@ fn copy_view_file(root: &Path, job: &Path, file: &Artifact) -> Result<()> {
     Ok(())
 }
 
+fn ensure_absent(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+        Ok(_) => Err(format!("refusing to overwrite {}", path.display()).into()),
+    }
+}
+
 fn publish_view(root: &Path, job: &Path, generation: &str, files: &[Artifact]) -> Result<()> {
     // Flush the nested directory entries as well as the file contents.
     let mut dirs = std::collections::BTreeSet::new();
@@ -374,7 +385,9 @@ fn publish_view(root: &Path, job: &Path, generation: &str, files: &[Artifact]) -
     }
     let views = root.join("views");
     directory(root, &views, true)?;
-    fs::rename(job.join("view"), views.join(generation))?;
+    let dest = views.join(generation);
+    ensure_absent(&dest)?;
+    fs::rename(job.join("view"), dest)?;
     sync_directory(&views)?;
     sync_directory(root)?;
     Ok(())
@@ -675,7 +688,7 @@ pub(super) fn verify_generation(
     conn: &Connection,
     generation: &str,
 ) -> Result<String> {
-    let count = verify_rows(conn, generation, Verification::Generation(root))?;
+    let (count, _) = verify_rows(conn, generation, Verification::Generation(root))?;
     Ok(format!("verified {count} files in {generation}"))
 }
 
@@ -700,7 +713,11 @@ enum Verification<'a> {
     Generation(&'a Path),
 }
 
-fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> Result<usize> {
+fn verify_rows(
+    conn: &Connection,
+    generation: &str,
+    mode: Verification<'_>,
+) -> Result<(usize, Table)> {
     let (lock, hash): (String, String) = conn.query_row(
         "SELECT lock_text, lock_hash FROM generations WHERE generation=?",
         [generation],
@@ -708,7 +725,7 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
     )?;
     let mut errors = vec![];
     let intact = Sha256Digest::from_bytes(lock.as_bytes()).to_string() == hash;
-    let mut expected = if intact {
+    let table = if intact {
         let table = parse_lock(&lock).ok();
         if let Verification::Generation(root) = mode {
             if let Some(digests) = table.as_ref().and_then(locked_terms) {
@@ -721,11 +738,12 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
                 errors.push("invalid terms in stored lock".to_owned());
             }
         }
-        table.as_ref().and_then(locked_files)
+        table
     } else {
         errors.push("stored lock digest mismatch".to_owned());
         None
     };
+    let mut expected = table.as_ref().and_then(locked_files);
     let mut stmt = conn.prepare(
         "SELECT package,path,size,digest FROM files WHERE generation=? ORDER BY package,path",
     )?;
@@ -771,7 +789,7 @@ fn verify_rows(conn: &Connection, generation: &str, mode: Verification<'_>) -> R
     if !errors.is_empty() {
         return Err(errors.join("\n").into());
     }
-    Ok(count)
+    Ok((count, table.ok_or("invalid stored lock")?))
 }
 
 #[cfg(test)]

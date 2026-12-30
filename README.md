@@ -194,7 +194,7 @@ On Linux, if `import` reports `NO_SPACE`, replace `STORE` with the store directo
 2. Run `decarabia verify PACKAGE` for each selected package that appears in the list. Replace `PACKAGE` with its ID, such as `demo/ja-asr`. Compare the reported generation ID with the one in the list. The previous generation can still pass verification.
 3. Read the output of `decarabia doctor` even if it exits with code 0. If the process stopped before registration, you may see `unregistered view` and `staging` for the same ID. These entries can remain after a retry and garbage collection.
 
-### Store recovery
+## Store recovery
 
 If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `trash`, `staging`, `blobs` or `terms` contains entries.
 
@@ -207,6 +207,23 @@ If `db.sqlite3` is missing or empty, initialization stops when any of `views`, `
 If you restore a registered view after an interrupted collection, restore the complete view directory. Before clearing its pending record, `gc` checks the stored lock, file index, and each view file’s size and SHA-256 digest. If a check fails, preserve the store and inspect `doctor` before retrying.
 
 `verify` compares the file index with the stored lock, checks the stored package and file license texts against their SHA-256 digests, and checks each registered view file and blob in the named package's generation. An old path may disappear after manual collection.
+
+### Repair a registered package
+
+If `verify` fails or `gc` reports a missing current view, stop other writers and back up the store. Check the diagnostics, then repair the affected generation. For example, after importing the offline demo, run these commands in the same shell.
+
+```sh
+decarabia doctor
+decarabia repair demo/ja-asr
+decarabia verify demo/ja-asr
+decarabia path demo/ja-asr
+```
+
+Repair uses the stored lock and checks the registration, manifest pins, license texts and required approvals. It works offline. It will not reconstruct a missing database, accept terms or download files. An active job, insufficient space or a storage error can stop repair with exit code 4.
+
+For each missing or damaged blob, repair looks for a local copy that matches the pinned size and SHA-256. It can use a previous view or a copy tracked by an interrupted collection. It moves damaged blobs to `trash/quarantine` and leaves them there for inspection. If a required digest is unavailable, repair reports `MISSING_OFFLINE` and the digest, keeps the registrations and exits with code 5. Recover from a consistent backup or import the original files into a new store.
+
+If only a blob needed repair, the current paths stay the same. If a view file was missing or damaged, repair builds a separate generation for the entire lock. It switches registrations only after verification. Other projects keep their selection priority. Check the new paths and close applications using old ones before running `gc`.
 
 ### Recover a local project after a blob verification failure
 
@@ -233,7 +250,7 @@ This import registers the selected packages in the new store. Other projects and
 | --- | --- |
 | [`decarabia::hub`](src/hub.rs) | Search and inspect models with the optional hub feature. |
 | [`decarabia::offline::online`](src/offline/online.rs) | Run install or sync on a worker. Return false from the progress callback to cancel. |
-| [`decarabia::offline`](src/offline.rs) | Resolve a bundle, import a generation, list packages, locate a view, and verify its contents. |
+| [`decarabia::offline`](src/offline.rs) | Resolve a bundle, import a generation, list packages, locate a view, verify its contents, and repair a registered generation offline. |
 | [`decarabia::manifest`](src/manifest.rs) | Validate package and variant IDs, stable package versions, and individual relative file names. Look up files by role. |
 | [`decarabia::catalog`](src/catalog.rs) | Keep in-memory pins for manifest bytes and detect changes to the same package ID and version. Compute a catalog snapshot ID from relative paths and manifest hashes. |
 | [`decarabia::resolve`](src/resolve.rs) | Read [project requirements](src/resolve/project.rs) and hash the original TOML bytes. Select the highest release that meets the supplied constraints. Trace cycles and missing dependencies back to a requested root. |

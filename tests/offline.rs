@@ -955,9 +955,7 @@ fn excessive_component_length_is_distinct_from_denied_access() {
     assert!(error.contains("path component too long"), "{error}");
 }
 
-#[test]
-fn first_download_and_unknown_terms_are_auditable() {
-    let d = Demo::new("provenance");
+fn install_with_unknown_terms(d: &Demo) -> String {
     let p = d.0.join("catalog/ja-asr.toml");
     fs::write(
         &p,
@@ -993,6 +991,13 @@ fn first_download_and_unknown_terms_are_auditable() {
         ],
         0,
     );
+    hash
+}
+
+#[test]
+fn first_download_and_unknown_terms_are_auditable() {
+    let d = Demo::new("provenance");
+    let hash = install_with_unknown_terms(&d);
     let db = rusqlite::Connection::open(d.0.join("a/db.sqlite3")).unwrap();
     assert_eq!(
         db.query_row("SELECT lock_hash FROM unknown_approvals", [], |r| r
@@ -1690,3 +1695,6 @@ fn orphaned_store_data_blocks_database_creation() {
         }
     }
 }
+
+#[path = "offline/repair.rs"]
+mod repair;
