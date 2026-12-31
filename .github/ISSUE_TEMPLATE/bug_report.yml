@@ -1,0 +1,80 @@
+name: Bug report / 不具合の報告
+description: Something in Decarabia does not work as expected. / Decarabia が期待どおりに動かない。
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in English or Japanese. 英語でも日本語でも構いません。
+        Report vulnerabilities [privately](https://github.com/kein5/decarabia/security/advisories/new). / 脆弱性は[非公開で報告](https://github.com/kein5/decarabia/security/advisories/new)してください。
+  - type: input
+    id: version
+    attributes:
+      label: Decarabia version / 版
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system / OS
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - Other / その他
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected feature / 対象の機能
+      multiple: true
+      options:
+        - Transfer / 転送
+        - Store, repair, gc / ストア・修復・gc
+        - Gate / ゲート付き取得
+        - CLI
+        - Other / その他
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened and what did you expect? / 起きたことと期待した動作
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 再現手順
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment details / 環境の詳細
+      description: Include the OS version and any relevant hardware or runtime details. / OS のバージョンや関係する機器・実行環境について書いてください。
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output / ログ
+      description: |
+        Paste any relevant command output or logs. Remove personal information and secrets first.
+        関連するコマンドの出力やログがあれば、個人情報やトークンなどの秘密情報を取り除いてから貼り付けてください。
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks / 確認
+      options:
+        - label: I searched existing issues. / 既存の Issue を検索しました。
+          required: true
