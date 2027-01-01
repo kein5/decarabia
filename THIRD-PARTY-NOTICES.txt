@@ -510,7 +510,7 @@ DEALINGS IN THE SOFTWARE.
 
 --------
 
-libsqlite3-sys v0.40.0 / LICENSE
+libsqlite3-sys v0.41.0 / LICENSE
 
 Copyright (c) 2014 The rusqlite developers
 
@@ -652,7 +652,7 @@ DEALINGS IN THE SOFTWARE.
 
 --------
 
-rusqlite v0.43.0 / LICENSE
+rusqlite v0.44.0 / LICENSE
 
 Copyright (c) 2014 The rusqlite developers
 
