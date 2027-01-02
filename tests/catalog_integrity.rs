@@ -187,6 +187,21 @@ fn task_and_language_entries_must_have_names() {
 }
 
 #[test]
+fn hub_tags_allow_empty_lists_but_require_nonblank_entries() {
+    let manifest = |tags: &str| ASR.replace("[package]", &format!("[package]\nhub_tags = {tags}"));
+    for tags in ["[]", "['asr', 'ja']"] {
+        assert!(
+            ManifestPins::default()
+                .pin(manifest(tags).as_bytes())
+                .is_ok()
+        );
+    }
+    for tags in ["['']", "['asr', '  ']", "['　']", "[1]"] {
+        rejects(&manifest(tags), "package", "hub_tags");
+    }
+}
+
+#[test]
 fn optional_precision_must_be_nonblank_when_present() {
     for blank in ["", "  ", "　"] {
         rejects(&ASR.replace("fp32", blank), "variants", "precision");

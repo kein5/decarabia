@@ -89,6 +89,11 @@
           "signature_hash": "a0080a3291e9e8eedf7e7831665d908d850d836bcaab6c296256412d9469cedb",
           "body_hash": "f5381f4b0ef8c52bb6bb940073d43e3269e211900b66924b62cb94bf5e00c2b6"
         },
+        "tests::catalog_integrity::hub_tags_allow_empty_lists_but_require_nonblank_entries": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "889e1e521dc6c175e344d4e08b5093d7aa62dcfa216776d8e2bc62f433126d73",
+          "body_hash": "ae8913068d5097a3a84da806fa53167d48b2b09461c6bf1686d5b61669cb78d8"
+        },
         "tests::catalog_integrity::memory_estimates_must_be_nonnegative_integers": {
           "file": "tests/catalog_integrity.rs",
           "signature_hash": "7105a9ef0fe7eb33dba25ae82b8344d0567c4f2ce514dba55e490c13a7f55fef",

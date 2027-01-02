@@ -55,7 +55,7 @@ ael.Invariant("variant_members") {
     title = "Variant IDs, dependencies and destinations"
     scope = [ref.component("catalog")]
     statement = "Variant IDs must be valid and unique within a manifest. Dependencies are optional. Each dependency needs a valid package ID and variant ID, a nonblank version and a role unique within the parent variant."
-    description = "Artifact and dependency roles must be nonblank. Within a variant, reject destination paths that coincide or put one file under another after path normalization, even across roles."
+    description = "Artifact and dependency roles must be nonblank. Within a variant, reject destination paths that coincide or put one file under another even across roles. Compare paths using Unicode NFD before and after default case folding."
 }
 impl.Bind(ref.invariant("variant_members")) {
     verified_by = [
@@ -92,7 +92,7 @@ ael.Invariant("metadata") {
     title = "Artifact and license values"
     scope = [ref.component("catalog")]
     statement = "File and license SHA-256 values use 64 lowercase hexadecimal digits. Each artifact digest has one positive integer byte size across the manifest. Memory estimates are nonnegative integers and redistribution is allowed, denied or unknown."
-    description = "Require nonblank license expressions, format, runtime, runtime_version and any supplied precision. Tasks, languages, OS and architecture lists may be empty but each entry must be a nonblank string."
+    description = "Require nonblank license expressions, format, runtime, runtime_version and any supplied precision. The tasks, languages, hub_tags, os and arch lists may be empty but each entry must be a nonblank string."
 }
 impl.Bind(ref.invariant("metadata")) {
     verified_by = [
@@ -105,6 +105,7 @@ impl.Bind(ref.invariant("metadata")) {
         impl.symbol("one_digest_must_have_one_size_within_a_variant", file = "tests/catalog_integrity.rs", purpose = "Checks repeated digests within one variant.")
         impl.symbol("one_digest_must_have_one_size_across_variants", file = "tests/catalog_integrity.rs", purpose = "Checks repeated digests across variants.")
         impl.symbol("compatibility_fields_must_not_be_blank", file = "tests/catalog_integrity.rs", purpose = "Rejects blank format and runtime fields.")
+        impl.symbol("hub_tags_allow_empty_lists_but_require_nonblank_entries", file = "tests/catalog_integrity.rs", purpose = "Checks empty and populated Hub tag lists and rejects blank or non-string tags.")
         impl.symbol("optional_precision_must_be_nonblank_when_present", file = "tests/catalog_integrity.rs", purpose = "Rejects blank precision.")
         impl.symbol("platform_alternatives_must_have_names", file = "tests/catalog_integrity.rs", purpose = "Allows empty platform lists but rejects blank entries.")
         impl.symbol("task_and_language_entries_must_have_names", file = "tests/catalog_integrity.rs", purpose = "Distinguishes empty lists from blank entries.")
