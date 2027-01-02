@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "requirement.manifest_v1": {
+      "verifier_files": {
+        "tests/test_manifest_schema.py": {
+          "content_hash": "9a2d86f9777444b0cbf8ac05bb28a64be3448c143fcd7e8260c5bcc63a0a43ac"
+        }
+      },
+      "verifier_symbols": {
+        "tests::catalog_examples::pin_measured_hub_examples_together": {
+          "file": "tests/catalog_examples.rs",
+          "signature_hash": "66b2439ed4a5251b8ae9b5695159c094ea3980f1784cdd8771705f6b66b2b4f8",
+          "body_hash": "fcb23d9935eb3e1989894a3a0179967c9da5470d9138d3c5af4d041ed498d5f3"
+        }
+      }
+    },
+    "invariant.bin_permission": {
+      "verifier_symbols": {
+        "tests::catalog_bin::a_safe_declaration_only_applies_to_its_own_variant": {
+          "file": "tests/catalog_bin.rs",
+          "signature_hash": "4272ad3ac0f445cfa7e1e2224860eb79ed0cb42765eaf6b2b3331b01db286e41",
+          "body_hash": "643e5fa87ff4519292889854b6cf008a26f912bad4616143d73c902689444ece"
+        },
+        "tests::catalog_bin::bin_requires_a_recognized_weight_format": {
+          "file": "tests/catalog_bin.rs",
+          "signature_hash": "7f4ee445d35bcd5cefb9962629b8e63129977d90cc3ea57ba68cf21a5a024df2",
+          "body_hash": "f649eaedee58e694d864e787e006d416080b06e1718c467887982fd4af047f84"
+        },
+        "tests::catalog_pickle::compressed_bin_names_follow_the_bin_rule": {
+          "file": "tests/catalog_pickle.rs",
+          "signature_hash": "709a5145449fea94bc5605e64ede5374e164a570411a5f06066188362d5c4dcb",
+          "body_hash": "543d60b6e7e791a0130f973ef277972d56c51c125f7a040e8cd8f0c596649d54"
+        }
+      }
+    },
+    "invariant.closed_fields": {
+      "verifier_symbols": {
+        "tests::catalog::invalid_input_does_not_claim_the_release": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "e9e6d17dfbc15dd39427933a1dafb97f18fbe3f70819129804e32c12efcc475c",
+          "body_hash": "d5138c3cd781b8ae7199a2cc5524da4312061a2552b91ec4afa642d0bbceaee9"
+        },
+        "tests::catalog::missing_fields_never_claim_a_release": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "d1f81885dbb7837420fd2c8a2ea7b4ec0ccb83d716c1f66721a127ac12d61de5",
+          "body_hash": "c321bdb1c52cf737d1eef156d173cd11400e404c02e25863d9bf4e9a25a298a7"
+        },
+        "tests::catalog::unexpected_fields_never_claim_a_release": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "b0e41eb10d4e9bc1aa0c704aaf8b226939185142d3177803a4fbc98122ba06a1",
+          "body_hash": "bac733c40e2f1029b28d178801eed63d69b7c5273c8fd7795109f4e74c18eeed"
+        },
+        "tests::catalog::validates_nested_tables_and_source_specific_fields": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "d9fe7327394de3fe3eff2f36d272273e4c8adb4a52ef7009f6e33aa57255fd71",
+          "body_hash": "c2ff6dc81d20cca21e68d87b8e714a478e9727e5b82cc67d46c689427449718a"
+        },
+        "tests::catalog_paths::each_variant_needs_weights_and_can_have_multiple_shards": {
+          "file": "tests/catalog_paths.rs",
+          "signature_hash": "f0ff1cf4c509a735338580a866fc3614b16c3cb52df1288db685383f9ad8519e",
+          "body_hash": "ba2e52f8895c03696e96ce892655e26d9ee600e9f1f144603ac241afbe6721c8"
+        }
+      }
+    },
+    "invariant.metadata": {
+      "verifier_symbols": {
+        "tests::catalog_integrity::artifact_size_must_be_a_positive_integer": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "2bcba9c2619b3eb093f630c560a6754cc2cc1c6def3b787b0b386829e785612e",
+          "body_hash": "88717f5bdbc057915708ad0282d5c7c1a253fbdaf6e0e1cf945f14cfae2435c8"
+        },
+        "tests::catalog_integrity::memory_estimates_must_be_nonnegative_integers": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "7105a9ef0fe7eb33dba25ae82b8344d0567c4f2ce514dba55e490c13a7f55fef",
+          "body_hash": "5c85e00f945babba292e97cc5512d12a114bd37f1ece56416f1c2ca1e7d0abbb"
+        },
+        "tests::catalog_integrity::validates_every_artifact_and_license_digest_before_pinning": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "9294e1bc82c747904cfab51662f5c04c4990c97b452452d46c550cb4a33aae12",
+          "body_hash": "a83076a1c09c14c5a83c023274d52e5c6d84c57cd763d10c8f8b73546223c842"
+        },
+        "tests::catalog_redistribution::only_explicit_redistribution_values_can_be_pinned": {
+          "file": "tests/catalog_redistribution.rs",
+          "signature_hash": "5413d95ed1a923cd657913f6b546e3bdded8a32c3aace72606d5ed7717b53282",
+          "body_hash": "9d66f29600aba78168b95d3daee5a875c1a6ffab5eafda65f2ab9939e9a24814"
+        }
+      }
+    },
+    "invariant.pickle_rejection": {
+      "verifier_symbols": {
+        "tests::catalog_bin::data_formats_never_allow_pickle_names": {
+          "file": "tests/catalog_bin.rs",
+          "signature_hash": "e1ca275584ef00411fe0aef3d9aceff7774c9d3b3de96a6079ccc384e242bcd6",
+          "body_hash": "b4aac96e437e3c2aab88c9d7a200a0ce579793403a934a173be33765b4ae32ae"
+        },
+        "tests::catalog_integrity::rejects_declared_pickle_formats_even_with_onnx_filenames": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "b9a965c7f428d6295e0b9dbf37883d1c04e3b2c676ea4f3af472041b028ba32f",
+          "body_hash": "9dfa7608364c7bc9844a1db1c0a83c81387760aa68ce5e60cb0a86ebf259ad99"
+        },
+        "tests::catalog_paths::pickle_extensions_before_another_format_do_not_block_a_name": {
+          "file": "tests/catalog_paths.rs",
+          "signature_hash": "634d07df6e4209a7e832979131f3117e5fc96e11eaa5f8d7109689a69ebc5e41",
+          "body_hash": "f251a78436d15634b1944d87da90cdc6adaffa4f144a1226574f15b0af2aab73"
+        },
+        "tests::catalog_paths::rejects_pickle_hub_files_even_with_an_onnx_destination": {
+          "file": "tests/catalog_paths.rs",
+          "signature_hash": "5ebcb30d5f335aed75846c92b83d84ddb2f16632c8787e7ea10ca1f51da89ca7",
+          "body_hash": "1bad94c1e6ad8b0507f966a6328bb0856092483d3b950e02d872fe63df37571e"
+        },
+        "tests::catalog_pickle::compression_does_not_hide_a_pickle_name": {
+          "file": "tests/catalog_pickle.rs",
+          "signature_hash": "b76ea246a1d5c31ab899287c680dbe3cab9dd5b88e18517a4216bb00cf68082c",
+          "body_hash": "a5ad331e92598682a3d5950b43e050802b5290fa26c245fa08e68dd8570d4588"
+        },
+        "tests::catalog_pickle::compression_does_not_hide_an_escaped_pickle_url": {
+          "file": "tests/catalog_pickle.rs",
+          "signature_hash": "bea50ab4fe4375a2cd57bf20b980b470a0dabeb64d2a8ef953befb23b1585fad",
+          "body_hash": "4e62197380cbccdd2f50c4da6f3161b478b9a20bf4e2f07758a82ab3908b23f8"
+        }
+      }
+    },
+    "invariant.release_identity": {
+      "verifier_symbols": {
+        "tests::catalog::malformed_manifest_leaves_earlier_releases_unpinned": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "dbd10d6b0a4031cc7e095d695f40c2600af8d25b38f72181055ce8134d805456",
+          "body_hash": "4ad0d8ff81c05e63dced7f0a848d00dd7ad3b7e9c8cabab830207e20ed57d3bf"
+        },
+        "tests::catalog::pin_batch_rejects_conflicts_within_the_batch_or_with_existing_pins": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "de045179af61e09368397a9433b3febeb55622217315caa612ca2df3da94b4f5",
+          "body_hash": "aad9334922ffe5f32e224938b1bfee65a6b9ef676de8c8e06369ee302b3aac1f"
+        },
+        "tests::catalog::pins_original_bytes_even_when_parsed_toml_is_identical": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "8fca28b5cc035a18345d5998c23d15e4f0884c0bb72246059d479cf020fa83ff",
+          "body_hash": "9a7a78f960316cbb328aade96c968623ebdac0fd77d7442c36abf7b5ccd91fc2"
+        }
+      }
+    },
+    "invariant.sources": {
+      "verifier_symbols": {
+        "tests::catalog_github::one_github_release_asset_cannot_have_two_digests": {
+          "file": "tests/catalog_github.rs",
+          "signature_hash": "21f1b327405f02c8fbd9c4925d38648b65725e8fdd3bb21b435d5f87db9c788c",
+          "body_hash": "8a3df07076bdf604995a860340edaa8ff29564e6a8bc3e3d44696f732792a4b0"
+        },
+        "tests::catalog_github::rejects_malformed_github_repo_tag_and_asset": {
+          "file": "tests/catalog_github.rs",
+          "signature_hash": "670004cb0ae14130d50d8f20b158ff439d77391a057f2ff5356fd3cd111b20a2",
+          "body_hash": "4417f178f157815130050773570dfc9b8d6dcc93d5307d7fe40da56b9d8ceca9"
+        },
+        "tests::catalog_https::https_sources_require_an_absolute_https_location_without_userinfo": {
+          "file": "tests/catalog_https.rs",
+          "signature_hash": "adf717000717dd0e19f7e8cbb64d96081de707d669b27a275fc57f4e152123e8",
+          "body_hash": "adecdee18fda73413c34b55331ae3738d7456449b05121cbfc244dfc58e50ebe"
+        },
+        "tests::catalog_hub::one_hub_file_at_one_commit_cannot_have_two_digests": {
+          "file": "tests/catalog_hub.rs",
+          "signature_hash": "b7fd7a564c6ffa8592f533718b4ce1adbe5eaef35f7ae606c41e26138ed74db7",
+          "body_hash": "06e25b25c9b145b30196180f04b22c528501375e696c345731a1c05d6a577e48"
+        },
+        "tests::catalog_hub::rejects_malformed_repository_ids_on_later_artifacts": {
+          "file": "tests/catalog_hub.rs",
+          "signature_hash": "d6da53a9a279a033a8c967f4535ff68cfc9718552c2181276d2e5a81a34ec23c",
+          "body_hash": "3a72b3e8f68e28baf835362fac35f474e3894666240e112efb6f231c7453c675"
+        },
+        "tests::catalog_hub::rejects_mutable_or_malformed_revisions_even_on_later_artifacts": {
+          "file": "tests/catalog_hub.rs",
+          "signature_hash": "e1caa963f48cbbc900f21df47dba028a1537f88b0fdbc28802fce8b3a63ea3c1",
+          "body_hash": "a8d257602e6d0434febdebb7632329f4d1bd0fa24b144092ea03820e20e5b324"
+        },
+        "tests::catalog_paths::checks_destination_and_hub_file_names_before_pinning": {
+          "file": "tests/catalog_paths.rs",
+          "signature_hash": "2070543cc0de13eed14c4f0d3697de35df230ccf6ed75749c31fdc62218fb721",
+          "body_hash": "314f3924abd95491ab30c85fd2902ca3a843b7256f837cd4b3c9b8ae86b1ec39"
+        }
+      }
+    },
+    "component.artifact_formats": {
+      "signatures": {
+        "crate::catalog::pickle::blocked_url": {
+          "file": "src/catalog/pickle.rs",
+          "signature_hash": "21fcb1e5e993438eaa9d8e0d907383943f9c965ba4db2e2a31af42e57d354f4d"
+        },
+        "crate::catalog::pickle::reject_unapproved": {
+          "file": "src/catalog/pickle.rs",
+          "signature_hash": "5a812980c5ab890d58bbc17a5610e3049efcc4ee72ba133e3f4ac8da8c802092"
+        },
+        "crate::catalog::pickle::uncompressed": {
+          "file": "src/catalog/pickle.rs",
+          "signature_hash": "4db35fc2ac8598fefd518577a33761af847a6109f64e9029c409f8b836e2d863"
+        }
+      }
+    },
+    "component.catalog": {
+      "signatures": {
+        "crate::catalog::ManifestPins::parse": {
+          "file": "src/catalog.rs",
+          "signature_hash": "3c7a9ec36b575427f0a36b027f303033a693da42bef313a5f220480402b43686"
+        },
+        "crate::catalog::ManifestPins::pin_batch": {
+          "file": "src/catalog.rs",
+          "signature_hash": "79a42055c90eafcce8c022154591ee4c6f28ef080f1c6417e39a83b08fa6b357"
+        },
+        "crate::catalog::schema::artifact": {
+          "file": "src/catalog/schema.rs",
+          "signature_hash": "04cf5566608b71cca340cb786f397a0f31f55579fb33abd10d30c6f1c2de3bd3"
+        },
+        "crate::catalog::schema::source": {
+          "file": "src/catalog/schema.rs",
+          "signature_hash": "a48aef9219c2bae5c8268528acd6e25f6b7cadffc01e760e81984a6a282c39e5"
+        },
+        "crate::catalog::schema::validate_fields": {
+          "file": "src/catalog/schema.rs",
+          "signature_hash": "4d95f4e72dc5f0e6220d265f75ec29329afe2f0c199daf18b8fcb5f78a6bd2c8"
+        }
+      }
+    }
+  }
+}

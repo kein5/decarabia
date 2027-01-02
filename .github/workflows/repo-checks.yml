@@ -31,3 +31,13 @@ jobs:
           python="$RUNNER_TEMP/manifest-schema/bin/python"
           "$python" -m pip install --only-binary=:all: -r tests/requirements-schema.txt
           "$python" tests/test_manifest_schema.py -v
+      - name: Check manifest contracts with AEL
+        env:
+          AEL_NO_DAEMON: "1"
+        run: |
+          archive=ael-x86_64-unknown-linux-gnu.tar.gz
+          dir=$(mktemp -d)
+          curl -fsSL "https://github.com/0xff-ai/ael/releases/download/v0.3.0/$archive" -o "$dir/$archive"
+          echo "77fb50379f891f3ae3923cd16dbd9d64b5da8dfcbc3b19fc58583ac9240c4b4c  $dir/$archive" | sha256sum -c -
+          tar -xzf "$dir/$archive" -C "$dir" ael
+          "$dir/ael" check --strict
