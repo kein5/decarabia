@@ -52,8 +52,8 @@ impl.Bind(ref.invariant("closed_fields")) {
 ael.Invariant("sources") {
     title = "Provider identity"
     scope = [ref.component("catalog")]
-    statement = "HTTPS requires a host without userinfo. Hub requires a bare or namespaced repo, a 40-digit hexadecimal commit and a relative file. GitHub releases require owner/repo, a tag and a single asset name."
-    description = "Within a manifest the same Hub repo/commit/file or GitHub repo/tag/asset must have one digest. Compare Hub commit IDs and GitHub repositories without regard to ASCII case."
+    statement = "Artifact and license URLs require HTTPS and a host without userinfo. Allow bracketed IPv6, an empty port or a decimal port from 0 through 65535, and @ outside the authority. Hub requires a bare or namespaced repo, a 40-digit hexadecimal commit and a relative file. GitHub releases require owner/repo, a tag and a single asset name."
+    description = "Within a manifest the same Hub repo/commit/file or GitHub repo/tag/asset must have one digest. Compare Hub commit IDs and GitHub repositories without regard to ASCII case. Preserve the original spelling in the pinned bytes. If an artifact declares sha256_origin, accept only source-guaranteed, source-api, hub-api or first-download. Treat hub-api as an alias for source-api."
 }
 impl.Bind(ref.invariant("sources")) {
     verified_by = [
@@ -64,6 +64,13 @@ impl.Bind(ref.invariant("sources")) {
         impl.symbol("rejects_malformed_github_repo_tag_and_asset", file = "tests/catalog_github.rs", purpose = "Checks release coordinates.")
         impl.symbol("one_hub_file_at_one_commit_cannot_have_two_digests", file = "tests/catalog_hub.rs", purpose = "Rejects conflicting Hub digests.")
         impl.symbol("one_github_release_asset_cannot_have_two_digests", file = "tests/catalog_github.rs", purpose = "Rejects conflicting release digests.")
+        impl.symbol("https_sources_allow_ports_and_at_signs_outside_the_authority", file = "tests/catalog_https.rs", purpose = "Checks IPv6, port boundaries and @ in paths and queries.")
+        impl.symbol("package_and_file_license_urls_require_https_without_userinfo", file = "tests/catalog_https.rs", purpose = "Checks both license scopes.")
+        impl.symbol("accepts_bare_and_namespaced_hub_repository_ids", file = "tests/catalog_hub.rs", purpose = "Checks both repository forms and the segment length limit.")
+        impl.symbol("accepts_full_hex_revisions_and_keeps_the_original_spelling_pinned", file = "tests/catalog_hub.rs", purpose = "Distinguishes revision comparison from byte identity.")
+        impl.symbol("variants_can_share_a_pinned_hub_file_only_with_the_same_digest", file = "tests/catalog_hub.rs", purpose = "Allows variants to share a file with a matching digest.")
+        impl.symbol("accepts_valid_github_release_source_and_three_tier_provenance", file = "tests/catalog_github.rs", purpose = "Checks release coordinates, supported digest origins, the hub-api alias and rejection of etag.")
+        impl.symbol("blank_source_locations_never_claim_a_release", file = "tests/catalog.rs", purpose = "Rejects blank Hub repositories and HTTPS locations before pinning.")
     ]
 }
 
