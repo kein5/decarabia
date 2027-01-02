@@ -62,3 +62,25 @@ The [poteto-mode guide](https://github.com/backnotprop/pstack/blob/94ebba6275c36
 
 - Cursor Team Kit 1.2.0 provides `deslop`, `control-ui` and `control-cli`. Open the [cursor/plugins snapshot](https://github.com/cursor/plugins/tree/ddb8f8d2a0ba1b73f23431b5f03c80a3dfc6a108/cursor-team-kit) and load the `cursor-team-kit` plugin from that checkout.
 - For [skill authoring](https://github.com/backnotprop/pstack/blob/94ebba6275c36a116d99b2057deb94ae8123bcd4/skills/poteto-mode/playbooks/authoring-a-skill.md), copy the linked [Anthropic skill-creator directory at `c82f95b`](https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/skill-creator) into your agent's skills directory. Cursor also has a built-in `create-skill` command.
+
+### AEL 0.3.0
+
+Use the [official Linux x86_64 release](https://github.com/0xff-ai/ael/releases/tag/v0.3.0)
+published on 2026-12-16. The [repository checks workflow](../.github/workflows/repo-checks.yml)
+pins the archive and verifies its SHA-256 before extraction. Run the same step
+locally from the repository root, or use the verified binary on PATH.
+
+```sh
+export AEL_NO_DAEMON=1
+ael contract src/catalog/pickle.rs
+ael check --strict
+```
+
+[Catalog contracts](../.ael/catalog.k) cover manifest ingestion. The
+[index configuration](../.ael/kcl.mod) excludes unrelated modules. Review
+changes to bound tests and signatures before running `ael pin` and committing
+the resulting pin diff. CI only checks the committed pins.
+
+AEL resolves bindings and detects changes to pinned tests. It does not run
+them or verify implementation behavior. Run the [manifest tests](development.md#マニフェストの検査)
+and compare results on identical inputs when checking behavior across implementations.
