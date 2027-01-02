@@ -109,8 +109,8 @@ ael.Invariant("pickle_rejection") {
     title = "No declaration permits a pickle extension"
     category = "security"
     scope = [ref.component("artifact_formats")]
-    statement = "Reject pt, pth, ckpt, pkl and pickle regardless of declared format, ignoring ASCII case. Reject these formats themselves even with harmless names."
-    description = "Check the final extension after stripping recognized compression suffixes from destinations, Hub files, release assets and HTTPS names. Decode the last URL segment once after removing query and fragment."
+    statement = "Reject pt, pth, ckpt, pkl and pickle regardless of declared format, ignoring ASCII case. Reject these format declarations even with harmless filenames. Trim whitespace, remove one optional leading dot and strip recognized archive and compression suffixes before comparing the declaration."
+    description = "Check the final extension after stripping successive recognized archive and compression suffixes from destinations, Hub files, release assets and HTTPS names. For HTTPS artifacts, remove the query and fragment, then percent-decode the last path segment once before checking it. License URLs are exempt from filename checks."
 }
 impl.Bind(ref.invariant("pickle_rejection")) {
     verified_by = [
@@ -120,18 +120,25 @@ impl.Bind(ref.invariant("pickle_rejection")) {
         impl.symbol("compression_does_not_hide_an_escaped_pickle_url", file = "tests/catalog_pickle.rs", purpose = "Checks percent escapes under compression.")
         impl.symbol("rejects_pickle_hub_files_even_with_an_onnx_destination", file = "tests/catalog_paths.rs", purpose = "Checks the upstream filename independently.")
         impl.symbol("pickle_extensions_before_another_format_do_not_block_a_name", file = "tests/catalog_paths.rs", purpose = "Keeps internal extensions distinct from final ones.")
+        impl.symbol("compression_does_not_hide_a_pickle_format", file = "tests/catalog_pickle.rs", purpose = "Checks wrapped declarations with whitespace and a leading dot.")
+        impl.symbol("rejects_pickle_destinations_before_pinning", file = "tests/catalog_paths.rs", purpose = "Checks mixed case and extension-only destinations.")
+        impl.symbol("rejects_pickle_https_sources_even_with_an_onnx_destination", file = "tests/catalog_paths.rs", purpose = "Checks escapes, queries, fragments and license URLs.")
+        impl.symbol("a_pickle_source_rejects_the_entire_batch", file = "tests/catalog_paths.rs", purpose = "Leaves earlier releases unpinned when a later source is blocked.")
+        impl.symbol("compressed_names_without_a_pickle_extension_still_pin", file = "tests/catalog_pickle.rs", purpose = "Allows archives whose final unwrapped extension is safe.")
     ]
 }
 
 ael.Invariant("bin_permission") {
     title = "Variant-local bin permission"
     scope = [ref.component("artifact_formats")]
-    statement = "Reject bin as a format. Allow a bin extension only for the same variant's ONNX, GGUF or safetensors declaration."
+    statement = "Reject bin as a format under the same normalization as pickle. Allow a bin extension only for the same variant's trimmed ONNX, GGUF or safetensors declaration, ignoring ASCII case."
 }
 impl.Bind(ref.invariant("bin_permission")) {
     verified_by = [
         impl.symbol("bin_requires_a_recognized_weight_format", file = "tests/catalog_bin.rs", purpose = "Checks the allowlist.")
         impl.symbol("a_safe_declaration_only_applies_to_its_own_variant", file = "tests/catalog_bin.rs", purpose = "Prevents permission leaking across variants.")
         impl.symbol("compressed_bin_names_follow_the_bin_rule", file = "tests/catalog_pickle.rs", purpose = "Checks wrapped bin names.")
+        impl.symbol("bin_policy_applies_to_each_source_and_companion", file = "tests/catalog_bin.rs", purpose = "Checks Hub companions and percent-encoded HTTPS names.")
+        impl.symbol("bin_release_asset_requires_a_recognized_variant_format", file = "tests/catalog_github.rs", purpose = "Checks the GitHub asset independently of the destination.")
     ]
 }
