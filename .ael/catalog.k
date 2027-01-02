@@ -18,7 +18,7 @@ ael.Component("catalog") {
     title = "Manifest validation and pinning"
     statement = "ManifestPins validates the original TOML and checks the whole batch before committing its digests."
     satisfies = [ref.requirement("manifest_v1")]
-    preserves = [ref.invariant("closed_fields"), ref.invariant("sources"), ref.invariant("metadata"), ref.invariant("release_identity")]
+    preserves = [ref.invariant("closed_fields"), ref.invariant("variant_members"), ref.invariant("sources"), ref.invariant("metadata"), ref.invariant("release_identity")]
     uses = [ref.component("artifact_formats")]
 }
 impl.Bind(ref.component("catalog")) {
@@ -46,6 +46,27 @@ impl.Bind(ref.invariant("closed_fields")) {
         impl.symbol("missing_fields_never_claim_a_release", file = "tests/catalog.rs", purpose = "Checks required fields.")
         impl.symbol("validates_nested_tables_and_source_specific_fields", file = "tests/catalog.rs", purpose = "Checks nested and provider-specific keys.")
         impl.symbol("each_variant_needs_weights_and_can_have_multiple_shards", file = "tests/catalog_paths.rs", purpose = "Requires weights while allowing shards.")
+        impl.symbol("an_empty_variant_list_cannot_claim_a_release", file = "tests/catalog.rs", purpose = "Rejects an empty variant list before pinning.")
+        impl.symbol("requires_package_terms_and_complete_optional_file_terms", file = "tests/catalog.rs", purpose = "Requires package terms and complete file terms when supplied.")
+    ]
+}
+
+ael.Invariant("variant_members") {
+    title = "Variant IDs, dependencies and destinations"
+    scope = [ref.component("catalog")]
+    statement = "Variant IDs must be valid and unique within a manifest. Dependencies are optional. Each dependency needs a valid package ID and variant ID, a nonblank version and a role unique within the parent variant."
+    description = "Artifact and dependency roles must be nonblank. Within a variant, reject destination paths that coincide or put one file under another even across roles. Compare paths using Unicode NFD before and after default case folding."
+}
+impl.Bind(ref.invariant("variant_members")) {
+    verified_by = [
+        impl.symbol("variant_ids_must_be_valid_and_unique_within_each_package", file = "tests/catalog.rs", purpose = "Rejects invalid and repeated variant IDs.")
+        impl.symbol("a_variant_can_have_no_dependencies", file = "tests/catalog.rs", purpose = "Accepts an empty dependency list.")
+        impl.symbol("dependency_variant_must_be_a_valid_reference", file = "tests/catalog.rs", purpose = "Checks the syntax of the target variant ID.")
+        impl.symbol("dependency_ids_follow_the_same_rules_as_package_ids", file = "tests/catalog_dependencies.rs", purpose = "Checks the target package ID.")
+        impl.symbol("dependency_versions_must_be_nonblank_like_project_requirements", file = "tests/catalog_dependencies.rs", purpose = "Rejects whitespace-only version requirements.")
+        impl.symbol("roles_are_unique_per_parent_even_for_different_targets", file = "tests/catalog_dependencies.rs", purpose = "Allows the same dependency role in different variants.")
+        impl.symbol("artifact_and_dependency_roles_must_not_be_blank", file = "tests/catalog_integrity.rs", purpose = "Checks both role fields.")
+        impl.symbol("rejects_collisions_across_roles_including_normalized_parent_paths", file = "tests/catalog_paths.rs", purpose = "Checks aliases and file versus directory conflicts.")
     ]
 }
 
@@ -70,7 +91,8 @@ impl.Bind(ref.invariant("sources")) {
 ael.Invariant("metadata") {
     title = "Artifact and license values"
     scope = [ref.component("catalog")]
-    statement = "File and license SHA-256 values use 64 lowercase hexadecimal digits. File sizes are positive integers, memory estimates are nonnegative integers and redistribution is allowed, denied or unknown."
+    statement = "File and license SHA-256 values use 64 lowercase hexadecimal digits. Each artifact digest has one positive integer byte size across the manifest. Memory estimates are nonnegative integers and redistribution is allowed, denied or unknown."
+    description = "Require nonblank license expressions, format, runtime, runtime_version and any supplied precision. The tasks, languages, hub_tags, os and arch lists may be empty but each entry must be a nonblank string."
 }
 impl.Bind(ref.invariant("metadata")) {
     verified_by = [
@@ -78,6 +100,15 @@ impl.Bind(ref.invariant("metadata")) {
         impl.symbol("artifact_size_must_be_a_positive_integer", file = "tests/catalog_integrity.rs", purpose = "Excludes zero bytes.")
         impl.symbol("memory_estimates_must_be_nonnegative_integers", file = "tests/catalog_integrity.rs", purpose = "Allows zero MiB.")
         impl.symbol("only_explicit_redistribution_values_can_be_pinned", file = "tests/catalog_redistribution.rs", purpose = "Rejects other declarations.")
+        impl.symbol("blank_license_fields_never_claim_a_release", file = "tests/catalog.rs", purpose = "Checks blank package and file license fields.")
+        impl.symbol("preserves_all_three_redistribution_states", file = "tests/catalog_redistribution.rs", purpose = "Accepts each redistribution state.")
+        impl.symbol("one_digest_must_have_one_size_within_a_variant", file = "tests/catalog_integrity.rs", purpose = "Checks repeated digests within one variant.")
+        impl.symbol("one_digest_must_have_one_size_across_variants", file = "tests/catalog_integrity.rs", purpose = "Checks repeated digests across variants.")
+        impl.symbol("compatibility_fields_must_not_be_blank", file = "tests/catalog_integrity.rs", purpose = "Rejects blank format and runtime fields.")
+        impl.symbol("hub_tags_allow_empty_lists_but_require_nonblank_entries", file = "tests/catalog_integrity.rs", purpose = "Checks empty and populated Hub tag lists and rejects blank or non-string tags.")
+        impl.symbol("optional_precision_must_be_nonblank_when_present", file = "tests/catalog_integrity.rs", purpose = "Rejects blank precision.")
+        impl.symbol("platform_alternatives_must_have_names", file = "tests/catalog_integrity.rs", purpose = "Allows empty platform lists but rejects blank entries.")
+        impl.symbol("task_and_language_entries_must_have_names", file = "tests/catalog_integrity.rs", purpose = "Distinguishes empty lists from blank entries.")
     ]
 }
 
@@ -85,12 +116,15 @@ ael.Invariant("release_identity") {
     title = "Atomic release pins"
     scope = [ref.component("catalog")]
     statement = "A package ID and version bind the SHA-256 of the original bytes, including comments and newlines. Malformed or conflicting batches leave existing pins unchanged and add no pins."
+    description = "Accept byte-identical repeats without losing sibling versions. List each package's pinned versions in ascending numeric order with their original digests."
 }
 impl.Bind(ref.invariant("release_identity")) {
     verified_by = [
         impl.symbol("pins_original_bytes_even_when_parsed_toml_is_identical", file = "tests/catalog.rs", purpose = "Distinguishes byte changes from parsed equality.")
         impl.symbol("malformed_manifest_leaves_earlier_releases_unpinned", file = "tests/catalog.rs", purpose = "Checks rollback on invalid input.")
         impl.symbol("pin_batch_rejects_conflicts_within_the_batch_or_with_existing_pins", file = "tests/catalog.rs", purpose = "Checks both conflict paths.")
+        impl.symbol("pin_batch_preserves_sibling_versions_and_accepts_repeats", file = "tests/catalog.rs", purpose = "Checks repeated inputs and batches.")
+        impl.symbol("pinned_releases_pair_each_version_with_its_original_digest_in_numeric_order", file = "tests/catalog.rs", purpose = "Checks package isolation and numeric version order.")
     ]
 }
 
