@@ -141,6 +141,16 @@
     },
     "invariant.sources": {
       "verifier_symbols": {
+        "tests::catalog::blank_source_locations_never_claim_a_release": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "7fe14f4fb33a8911f4cb6858b981dd84237167264add034dd06afb7570a4b811",
+          "body_hash": "772efcf827624837dc9dea250889cfe2c54c6eb1434c21477613599f2fee915a"
+        },
+        "tests::catalog_github::accepts_valid_github_release_source_and_three_tier_provenance": {
+          "file": "tests/catalog_github.rs",
+          "signature_hash": "fae4fe7574100b5d61facb8e92210eee4cdd4da1027ea8c2a695e2b6e39a4d4b",
+          "body_hash": "2439e1e7c6860d5dc34b3c3fbad5c3c2def3f8c07ea69b5c55a4fefc69728cfe"
+        },
         "tests::catalog_github::one_github_release_asset_cannot_have_two_digests": {
           "file": "tests/catalog_github.rs",
           "signature_hash": "21f1b327405f02c8fbd9c4925d38648b65725e8fdd3bb21b435d5f87db9c788c",
@@ -151,10 +161,30 @@
           "signature_hash": "670004cb0ae14130d50d8f20b158ff439d77391a057f2ff5356fd3cd111b20a2",
           "body_hash": "4417f178f157815130050773570dfc9b8d6dcc93d5307d7fe40da56b9d8ceca9"
         },
+        "tests::catalog_https::https_sources_allow_ports_and_at_signs_outside_the_authority": {
+          "file": "tests/catalog_https.rs",
+          "signature_hash": "8d58c62778a8485733207d7c38d50316b56d391f338dd561fdbbdfe3f943c590",
+          "body_hash": "a5d1437d5c817f830f89bf63d1ce907b8e7af453d6d4b4a127e5b1a3535ebcc8"
+        },
         "tests::catalog_https::https_sources_require_an_absolute_https_location_without_userinfo": {
           "file": "tests/catalog_https.rs",
           "signature_hash": "adf717000717dd0e19f7e8cbb64d96081de707d669b27a275fc57f4e152123e8",
           "body_hash": "adecdee18fda73413c34b55331ae3738d7456449b05121cbfc244dfc58e50ebe"
+        },
+        "tests::catalog_https::package_and_file_license_urls_require_https_without_userinfo": {
+          "file": "tests/catalog_https.rs",
+          "signature_hash": "6dbdae73259207512ee0e3cf590f3bb55d0c17976154d6ba28eb534bf01810f1",
+          "body_hash": "e7405ed2e09dea6c1049c197f5860031177b5e742054c50f18d7de4afb78b168"
+        },
+        "tests::catalog_hub::accepts_bare_and_namespaced_hub_repository_ids": {
+          "file": "tests/catalog_hub.rs",
+          "signature_hash": "82f33d10af40005d9e63842aa4bc901bbe4ffda118714c2473bad4bdde5ba8dc",
+          "body_hash": "4a07fb4d31170b9f6634a6b57bca0fd72986331990af01f44a35fbd2510adc37"
+        },
+        "tests::catalog_hub::accepts_full_hex_revisions_and_keeps_the_original_spelling_pinned": {
+          "file": "tests/catalog_hub.rs",
+          "signature_hash": "aa0b74af5439280eb3198e5612cdc30b341495d3bb0235d56ac109dada2dd93a",
+          "body_hash": "d0a5b1ec61f70cd5c13f0d92180ae11b81f35f4dd4e2a72c2fe745002aac6ea9"
         },
         "tests::catalog_hub::one_hub_file_at_one_commit_cannot_have_two_digests": {
           "file": "tests/catalog_hub.rs",
@@ -170,6 +200,11 @@
           "file": "tests/catalog_hub.rs",
           "signature_hash": "e1caa963f48cbbc900f21df47dba028a1537f88b0fdbc28802fce8b3a63ea3c1",
           "body_hash": "a8d257602e6d0434febdebb7632329f4d1bd0fa24b144092ea03820e20e5b324"
+        },
+        "tests::catalog_hub::variants_can_share_a_pinned_hub_file_only_with_the_same_digest": {
+          "file": "tests/catalog_hub.rs",
+          "signature_hash": "7a7c7944cefdc80b82bfd8fa2a8c6b06b703dd25b7d540cb034c0b1c87effa49",
+          "body_hash": "68f16d8f2537901ef96bfc575e7067425bdf2333713ea50f947cee56f07385c3"
         },
         "tests::catalog_paths::checks_destination_and_hub_file_names_before_pinning": {
           "file": "tests/catalog_paths.rs",
