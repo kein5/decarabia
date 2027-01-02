@@ -35,6 +35,11 @@
     },
     "invariant.closed_fields": {
       "verifier_symbols": {
+        "tests::catalog::an_empty_variant_list_cannot_claim_a_release": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "abe768cbc76d48bd30ac10a1635b90786d5ced7d876c69f400fb0ae94d478c9e",
+          "body_hash": "fa812e93d4c3491f75dfe8e14f33d899c1fed8ef9343ea3f460611a4879de88d"
+        },
         "tests::catalog::invalid_input_does_not_claim_the_release": {
           "file": "tests/catalog.rs",
           "signature_hash": "e9e6d17dfbc15dd39427933a1dafb97f18fbe3f70819129804e32c12efcc475c",
@@ -44,6 +49,11 @@
           "file": "tests/catalog.rs",
           "signature_hash": "d1f81885dbb7837420fd2c8a2ea7b4ec0ccb83d716c1f66721a127ac12d61de5",
           "body_hash": "c321bdb1c52cf737d1eef156d173cd11400e404c02e25863d9bf4e9a25a298a7"
+        },
+        "tests::catalog::requires_package_terms_and_complete_optional_file_terms": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "cadc4b690119ec050a95e4ddf809a1bb0252acc739ae2a520d2099c5cacaed5f",
+          "body_hash": "ff1164e1fc1c556e4f4631c3a032c1eb6ad9614a007ab4cb97322b29dbe7371c"
         },
         "tests::catalog::unexpected_fields_never_claim_a_release": {
           "file": "tests/catalog.rs",
@@ -64,15 +74,50 @@
     },
     "invariant.metadata": {
       "verifier_symbols": {
+        "tests::catalog::blank_license_fields_never_claim_a_release": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "d5058851adcda03126976c1dcf06fd3686a261341847b22f400cd0c909397d0c",
+          "body_hash": "897e67f98bdac45a211b6dc26b02025768a457a9b63219189f21a664740cb21a"
+        },
         "tests::catalog_integrity::artifact_size_must_be_a_positive_integer": {
           "file": "tests/catalog_integrity.rs",
           "signature_hash": "2bcba9c2619b3eb093f630c560a6754cc2cc1c6def3b787b0b386829e785612e",
           "body_hash": "88717f5bdbc057915708ad0282d5c7c1a253fbdaf6e0e1cf945f14cfae2435c8"
         },
+        "tests::catalog_integrity::compatibility_fields_must_not_be_blank": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "a0080a3291e9e8eedf7e7831665d908d850d836bcaab6c296256412d9469cedb",
+          "body_hash": "f5381f4b0ef8c52bb6bb940073d43e3269e211900b66924b62cb94bf5e00c2b6"
+        },
         "tests::catalog_integrity::memory_estimates_must_be_nonnegative_integers": {
           "file": "tests/catalog_integrity.rs",
           "signature_hash": "7105a9ef0fe7eb33dba25ae82b8344d0567c4f2ce514dba55e490c13a7f55fef",
           "body_hash": "5c85e00f945babba292e97cc5512d12a114bd37f1ece56416f1c2ca1e7d0abbb"
+        },
+        "tests::catalog_integrity::one_digest_must_have_one_size_across_variants": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "cacff048ab8035b4f8139b520d210162d093273b70311a41795741ca28673968",
+          "body_hash": "8f7881024d8926a97c8a558256b271052773755b71674b294aa98e0ad8b5ec7a"
+        },
+        "tests::catalog_integrity::one_digest_must_have_one_size_within_a_variant": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "8fbea194c22216f7fc588a0f2f24a74d396a62451cd3fa0fdc65792ff2048bdf",
+          "body_hash": "3e33eb21ca78cfef841ff0f211e2288a679aa697edf0200051127397a951b1fa"
+        },
+        "tests::catalog_integrity::optional_precision_must_be_nonblank_when_present": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "8f051d390f091debd991b620c0d3cfc8d555dc1d6c810810d485b7335ab22f40",
+          "body_hash": "3d08f2406c22f5b5f3975530f04158a0fa79acb2274651ede316392236ce52da"
+        },
+        "tests::catalog_integrity::platform_alternatives_must_have_names": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "379d11df6f0d81ed8d06d2a54db74c09e7cf43fe9ccaa9ed5075c53878947dcd",
+          "body_hash": "6feb87847f7eeaaa80dec01e30783cd554475c4cc8b09937989d5efa2cd8424d"
+        },
+        "tests::catalog_integrity::task_and_language_entries_must_have_names": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "73e1225d85149f223319d43407fb0c4f26d23fc9ef6c0f048a7147e8efcdde6a",
+          "body_hash": "99b59b98dc49b4cabb8d17f1aeb644cb138f583654559e47aae73451068a62c0"
         },
         "tests::catalog_integrity::validates_every_artifact_and_license_digest_before_pinning": {
           "file": "tests/catalog_integrity.rs",
@@ -83,6 +128,11 @@
           "file": "tests/catalog_redistribution.rs",
           "signature_hash": "5413d95ed1a923cd657913f6b546e3bdded8a32c3aace72606d5ed7717b53282",
           "body_hash": "9d66f29600aba78168b95d3daee5a875c1a6ffab5eafda65f2ab9939e9a24814"
+        },
+        "tests::catalog_redistribution::preserves_all_three_redistribution_states": {
+          "file": "tests/catalog_redistribution.rs",
+          "signature_hash": "024a9f55cfda82733c6ffacd786c6ce2810eac7c3c75adbcc0ab64cbfdb4b9f3",
+          "body_hash": "80e1c036d3b9c31adfa0e31b630c1d5cbe735acee120e1a32cfb641dbec9f4d8"
         }
       }
     },
@@ -127,10 +177,20 @@
           "signature_hash": "dbd10d6b0a4031cc7e095d695f40c2600af8d25b38f72181055ce8134d805456",
           "body_hash": "4ad0d8ff81c05e63dced7f0a848d00dd7ad3b7e9c8cabab830207e20ed57d3bf"
         },
+        "tests::catalog::pin_batch_preserves_sibling_versions_and_accepts_repeats": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "48f2231641409ceb31cf79abe63462a8f5439f9d1dc2bd19b739bc853721883b",
+          "body_hash": "be399eabf5fb04a47e0a1653c4138e6fd09ee48918d06dc3fe7b148867ad60e9"
+        },
         "tests::catalog::pin_batch_rejects_conflicts_within_the_batch_or_with_existing_pins": {
           "file": "tests/catalog.rs",
           "signature_hash": "de045179af61e09368397a9433b3febeb55622217315caa612ca2df3da94b4f5",
           "body_hash": "aad9334922ffe5f32e224938b1bfee65a6b9ef676de8c8e06369ee302b3aac1f"
+        },
+        "tests::catalog::pinned_releases_pair_each_version_with_its_original_digest_in_numeric_order": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "679e96400f257cf022ae86be9a12b8e32ea202310226ff70fc1a06e3d49f3fae",
+          "body_hash": "1272bf7801be254ef8bbbe38798221b9853b33ab06609870d1594d0b79f69840"
         },
         "tests::catalog::pins_original_bytes_even_when_parsed_toml_is_identical": {
           "file": "tests/catalog.rs",
@@ -175,6 +235,50 @@
           "file": "tests/catalog_paths.rs",
           "signature_hash": "2070543cc0de13eed14c4f0d3697de35df230ccf6ed75749c31fdc62218fb721",
           "body_hash": "314f3924abd95491ab30c85fd2902ca3a843b7256f837cd4b3c9b8ae86b1ec39"
+        }
+      }
+    },
+    "invariant.variant_members": {
+      "verifier_symbols": {
+        "tests::catalog::a_variant_can_have_no_dependencies": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "6f42dda5ebe0a25df3a005f6d9ab9fc82950f075a8903f73e4982c1f016cbc11",
+          "body_hash": "06c5b23b1d4e99545b12095260ded1d4d76cb9849fc709c4e59ab2b112b46c36"
+        },
+        "tests::catalog::dependency_variant_must_be_a_valid_reference": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "26466c774c14038f45b65e0dec1b6d46096f2456a899098fc7ac5bcf8b69b01a",
+          "body_hash": "f5100e4f351ecdcf279a553ade05d65ba7b51db86a1aca7a1a76e364e0c0eb9f"
+        },
+        "tests::catalog::variant_ids_must_be_valid_and_unique_within_each_package": {
+          "file": "tests/catalog.rs",
+          "signature_hash": "9ad05d750633416556c1a3ace1ce5b185941148aea0764214f1abcc32d4f5470",
+          "body_hash": "8180237ef2f77c9f8d3eb621ab5de325c8a52b4408f1db435f395df2526c8ea4"
+        },
+        "tests::catalog_dependencies::dependency_ids_follow_the_same_rules_as_package_ids": {
+          "file": "tests/catalog_dependencies.rs",
+          "signature_hash": "858bd681ae0fee93237834ec9c8c7f3fc0b4f6bf30a85fa60f72c705ffa4f1ad",
+          "body_hash": "12e204608aaa1ae450910a16d0a7e61455f2272c7c101534ffd0e740398caf60"
+        },
+        "tests::catalog_dependencies::dependency_versions_must_be_nonblank_like_project_requirements": {
+          "file": "tests/catalog_dependencies.rs",
+          "signature_hash": "9f69e02d5f158cc4dec94d77e9dc9003e6ec40428dcedde5da580604d0fc5014",
+          "body_hash": "ced5bc1bbfd900b577b04556744e0f18496a692701fcecda03f6bdcbd030b063"
+        },
+        "tests::catalog_dependencies::roles_are_unique_per_parent_even_for_different_targets": {
+          "file": "tests/catalog_dependencies.rs",
+          "signature_hash": "46a4ab63d8db924cfc2bb0617682f2f78f5ea49976c9912af1ccd10cba9cd0ab",
+          "body_hash": "bfff2cf255400f80151db9efded8162bcad6be414b930566e6706945fadb5269"
+        },
+        "tests::catalog_integrity::artifact_and_dependency_roles_must_not_be_blank": {
+          "file": "tests/catalog_integrity.rs",
+          "signature_hash": "2b229263bb3df34974f2e01412ef030424797e60a4d1f63c625acef7fbedfbec",
+          "body_hash": "57d62cb4b7e162c8ccbdf98c1c834a8f1805676bf1e6efa81b57b3176046a81b"
+        },
+        "tests::catalog_paths::rejects_collisions_across_roles_including_normalized_parent_paths": {
+          "file": "tests/catalog_paths.rs",
+          "signature_hash": "ce0d86cf39920c003c52d3df554053aaf9fc3670d37f6adf0be299897e6edd49",
+          "body_hash": "4becbc307d4052f97c83f0237e64d48659beadfc2f71643372970da6c67c8083"
         }
       }
     },
